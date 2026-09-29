@@ -252,9 +252,9 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--data-source",
-        choices=("auto", "mootdx", "tencent", "akshare"),
+        choices=("auto", "tencent", "akshare"),
         default="auto",
-        help="daily K-line source; auto falls back mootdx -> Tencent -> AkShare",
+        help="daily K-line source; auto falls back Tencent -> AkShare",
     )
     parser.add_argument(
         "--include-st",

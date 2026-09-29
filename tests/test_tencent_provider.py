@@ -1,6 +1,6 @@
 from datetime import date
 
-from stock_scanner.data_provider import TencentProvider
+from stock_scanner.data_provider import TencentProvider, build_provider
 
 
 class UnusedFallback:
@@ -35,3 +35,16 @@ def test_tencent_market_prefix_routes_stock_codes() -> None:
     assert TencentProvider._market_prefix("000035") == "sz"
     assert TencentProvider._market_prefix("600519") == "sh"
     assert TencentProvider._market_prefix("920982") == "bj"
+
+
+def test_auto_provider_builds_tencent_akshare_chain(monkeypatch) -> None:
+    class FakeAkShare:
+        def __init__(self, **kwargs) -> None:
+            self.kwargs = kwargs
+
+    monkeypatch.setattr("stock_scanner.providers.AkShareProvider", FakeAkShare)
+
+    provider = build_provider("auto")
+
+    assert isinstance(provider, TencentProvider)
+    assert isinstance(provider.fallback, FakeAkShare)

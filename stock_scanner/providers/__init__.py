@@ -2,7 +2,6 @@
 
 from .akshare import AkShareProvider
 from .base import DAILY_SCHEMA, MarketDataProvider, RateLimiter
-from .mootdx import MootdxProvider
 from .tencent import TencentProvider
 
 
@@ -13,9 +12,9 @@ def build_provider(source: str = "auto", *, timeout: float = 20.0, retries: int 
     tencent = TencentProvider(timeout=timeout, retries=retries, requests_per_second=requests_per_second, fallback=akshare)
     if source == "tencent":
         return tencent
-    if source not in ("auto", "mootdx"):
+    if source != "auto":
         raise ValueError(f"unknown data source: {source}")
-    return MootdxProvider(timeout=timeout, requests_per_second=requests_per_second, fallback=tencent)
+    return tencent
 
 
-__all__ = ["AkShareProvider", "DAILY_SCHEMA", "MarketDataProvider", "MootdxProvider", "RateLimiter", "TencentProvider", "build_provider"]
+__all__ = ["AkShareProvider", "DAILY_SCHEMA", "MarketDataProvider", "RateLimiter", "TencentProvider", "build_provider"]
