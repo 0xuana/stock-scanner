@@ -7,7 +7,7 @@ from pathlib import Path
 
 import polars as pl
 
-from .data_provider import DAILY_SCHEMA, AkShareProvider, TencentProvider
+from .providers import DAILY_SCHEMA, MarketDataProvider
 
 
 class ParquetCache:
@@ -36,11 +36,12 @@ class ParquetCache:
 
     def update(
         self,
-        provider: AkShareProvider | TencentProvider,
+        provider: MarketDataProvider,
         symbol: str,
         *,
         initial_start: date,
         end: date,
+        refresh: bool = True,
     ) -> pl.DataFrame:
         cached = self.read(symbol)
         additions: list[pl.DataFrame] = []
@@ -53,7 +54,7 @@ class ParquetCache:
                 additions.append(
                     provider.daily_bars(symbol, initial_start, first_date - timedelta(days=1))
                 )
-            if last_date < end:
+            if refresh and last_date < end:
                 additions.append(
                     provider.daily_bars(symbol, last_date + timedelta(days=1), end)
                 )

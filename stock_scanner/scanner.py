@@ -9,14 +9,15 @@ import logging
 import os
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 
 import polars as pl
 from dotenv import load_dotenv
 
 from .cache import ParquetCache
-from .data_provider import AkShareProvider, TencentProvider
+from .providers import MarketDataProvider, build_provider
+from .refresh_state import RefreshState, SHANGHAI
 from .export import export_scan_outputs
 from .filters import apply_filter
 from .indicators import macd
@@ -50,7 +51,7 @@ class ScanConfig:
     retries: int = 5
     requests_per_second: float = 12.0
     limit: int | None = None
-    data_source: str = "tencent"
+    data_source: str = "auto"
     include_st: bool = False
 
 
@@ -142,17 +143,19 @@ def build_stock_universe(
 
 
 def run_scan(
-    config: ScanConfig, provider: AkShareProvider | TencentProvider | None = None
+    config: ScanConfig,
+    provider: MarketDataProvider | None = None,
+    *,
+    now: datetime | None = None,
 ) -> tuple[pl.DataFrame, pl.DataFrame]:
     if provider is None:
-        provider_class = (
-            TencentProvider if config.data_source == "tencent" else AkShareProvider
-        )
-        provider = provider_class(
+        provider = build_provider(
+            config.data_source,
             timeout=config.timeout,
             retries=config.retries,
             requests_per_second=config.requests_per_second,
         )
+    scan_time = now or datetime.now(SHANGHAI)
     all_stocks = provider.stock_list()
     stocks = build_stock_universe(all_stocks, include_st=config.include_st)
     LOG.info(
@@ -164,17 +167,22 @@ def run_scan(
     if config.limit is not None:
         stocks = stocks.head(config.limit)
     cache = ParquetCache(config.data_dir)
+    refresh_state = RefreshState(config.results_dir / "data_refresh.parquet")
     rows: list[dict[str, object]] = []
     failures: list[dict[str, str]] = []
 
     def scan_one(stock: dict[str, object]) -> dict[str, object]:
         symbol, name = str(stock["symbol"]), str(stock["name"])
+        should_refresh = refresh_state.should_refresh(symbol, config.end, scan_time)
         daily = cache.update(
             provider,
             symbol,
             initial_start=config.initial_start,
             end=config.end,
+            refresh=should_refresh,
         )
+        if should_refresh:
+            refresh_state.mark_checked(symbol, config.end, scan_time)
         if daily.is_empty():
             raise ValueError("no daily bars available")
         return latest_macd_state(symbol, name, daily)
@@ -215,6 +223,7 @@ def run_scan(
         )
     )
     matched = apply_filter(all_results) if rows else all_results
+    refresh_state.write()
     exports = export_scan_outputs(
         all_results, failed_results, matched, config.results_dir
     )
@@ -243,9 +252,9 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--data-source",
-        choices=("tencent", "akshare"),
-        default="tencent",
-        help="daily K-line source; Tencent rotates three low-ban-risk hosts",
+        choices=("auto", "mootdx", "tencent", "akshare"),
+        default="auto",
+        help="daily K-line source; auto falls back mootdx -> Tencent -> AkShare",
     )
     parser.add_argument(
         "--include-st",
