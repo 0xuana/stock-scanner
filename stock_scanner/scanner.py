@@ -7,7 +7,7 @@ import calendar
 import contextlib
 import logging
 import os
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import Future, ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
@@ -18,6 +18,7 @@ from dotenv import load_dotenv
 from .cache import ParquetCache
 from .providers import MarketDataProvider, build_provider
 from .refresh_state import RefreshState, SHANGHAI
+from .shutdown import InterruptController
 from .export import export_scan_outputs
 from .filters import apply_filter
 from .indicators import macd
@@ -188,7 +189,9 @@ def run_scan(
         return latest_macd_state(symbol, name, daily)
 
     stock_rows = stocks.to_dicts()
-    with ThreadPoolExecutor(max_workers=config.workers) as executor:
+    executor = ThreadPoolExecutor(max_workers=config.workers)
+    future_symbols: dict[Future[dict[str, object]], str] = {}
+    try:
         future_symbols = {
             executor.submit(scan_one, stock): str(stock["symbol"]) for stock in stock_rows
         }
@@ -209,6 +212,13 @@ def run_scan(
                     len(future_symbols),
                     len(failures),
                 )
+    except BaseException:
+        for future in future_symbols:
+            future.cancel()
+        executor.shutdown(wait=False, cancel_futures=True)
+        raise
+    else:
+        executor.shutdown(wait=True)
 
     all_results = (
         pl.DataFrame(rows).sort("symbol")
@@ -295,21 +305,27 @@ def main() -> None:
                 args.retries,
                 args.timeout,
             )
-            matched, failures = run_scan(
-                ScanConfig(
-                    data_dir=args.data_dir,
-                    results_dir=args.results_dir,
-                    initial_start=args.start,
-                    end=args.end,
-                    workers=args.workers,
-                    timeout=args.timeout,
-                    retries=args.retries,
-                    requests_per_second=args.rate,
-                    limit=args.limit,
-                    data_source=args.data_source,
-                    include_st=args.include_st,
+            interrupts = InterruptController()
+            interrupts.install()
+            try:
+                matched, failures = run_scan(
+                    ScanConfig(
+                        data_dir=args.data_dir,
+                        results_dir=args.results_dir,
+                        initial_start=args.start,
+                        end=args.end,
+                        workers=args.workers,
+                        timeout=args.timeout,
+                        retries=args.retries,
+                        requests_per_second=args.rate,
+                        limit=args.limit,
+                        data_source=args.data_source,
+                        include_st=args.include_st,
+                    )
                 )
-            )
+            except KeyboardInterrupt:
+                LOG.warning("scan interrupted by user")
+                raise SystemExit(130) from None
             LOG.info(
                 "scan finished: matched=%s failures=%s results=%s",
                 matched.height,
