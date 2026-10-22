@@ -12,6 +12,7 @@ from typing import Any, TypeVar
 import polars as pl
 
 from .base import DAILY_SCHEMA, RateLimiter
+from .network import bypass_environment_proxies
 
 LOG = logging.getLogger(__name__)
 T = TypeVar("T")
@@ -19,6 +20,7 @@ T = TypeVar("T")
 
 class AkShareProvider:
     def __init__(self, *, timeout: float = 20.0, retries: int = 5, requests_per_second: float = 8.0, ak_module: Any | None = None) -> None:
+        bypass_environment_proxies(("push2his.eastmoney.com",))
         if ak_module is None:
             import akshare as ak_module
         self.ak = ak_module
