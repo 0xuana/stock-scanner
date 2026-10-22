@@ -46,6 +46,7 @@ class TencentProvider:
         session = getattr(self._local, "session", None)
         if session is None:
             session = requests.Session()
+            session.trust_env = False
             session.headers.update({"User-Agent": self.USER_AGENT, "Referer": "https://gu.qq.com/"})
             self._local.session = session
         return session
