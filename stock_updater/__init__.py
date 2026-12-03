@@ -87,6 +87,9 @@ def update_data(config: UpdateConfig, provider: MarketDataProvider | None = None
         raise
     else:
         executor.shutdown(wait=True)
+        close = getattr(provider, "close", None)
+        if close is not None:
+            close()
     finally:
         state.write()
     result = pl.DataFrame(failures, schema={"symbol": pl.String, "error_type": pl.String, "error": pl.String}).sort("symbol")

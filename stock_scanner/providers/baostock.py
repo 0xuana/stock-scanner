@@ -104,3 +104,14 @@ class BaoStockProvider:
                     raise
                 LOG.warning("daily data failed for %s; retrying once", symbol)
         raise AssertionError("unreachable")
+
+    def close(self) -> None:
+        """Release the process-global BaoStock socket after the update completes."""
+        with self._lock:
+            if self._connected:
+                import baostock.common.context as context
+                try:
+                    self.bs.logout()
+                finally:
+                    context.default_socket.close()
+                    self._connected = False
