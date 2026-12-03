@@ -15,15 +15,16 @@ set -euo pipefail
 # 当前配置：月线最近五柱金叉或即将金叉，日线和周线仅展示。
 # 本文件的配置独立生效；修改另一个执行脚本不会自动同步到这里。
 FILTER_ARGS=(
-    --daily
-    --weekly
-    --monthly-bars 0 4
-    --monthly-upcoming
+    # --daily
+    # --weekly
+    # --daily-bars 0 5
+    --monthly-bars 0 0
+    # --monthly-upcoming
     # --weekly-bars 0 4
     # --daily-dates 2026-01-01 2026-11-30
     # --monthly-bullish
-    --convergence-steps 3
-    --upcoming-horizon 2
+    # --convergence-steps 3
+    # --upcoming-horizon 2
 )
 # 其他命令行参数会附加在配置后面；重复的数值或范围参数以命令行为准。
 # 如需完全忽略这里的默认条件，将 --no-script-filters 放在第一个参数：
