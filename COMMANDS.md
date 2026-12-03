@@ -1,0 +1,90 @@
+# 数据更新与 MACD 筛选
+
+当前命令使用两个独立 Python 包：`stock_updater` 负责数据获取和缓存，`stock_calculator` 负责离线计算与报表。共同依赖 `stock_scanner` 的缓存、指标和周期函数；在同一仓库安装即可。旧的 Python `run_scan` API 保留兼容，以下三个脚本使用新流程。
+
+## 三个脚本
+
+```bash
+# 仅更新，不要求过滤条件
+./update-stock-data.sh
+
+# 只计算：月线最近五根柱金叉，周线只展示
+./calculate-stock-data.sh --monthly-bars 0 4 --weekly
+
+# 更新成功后计算：月线最近五根柱金叉或者即将金叉；同时要求周线最近五根柱金叉
+./run-stock-scanner.sh --monthly-bars 0 4 --monthly-upcoming --weekly-bars 0 4 --daily
+```
+
+三个脚本均支持 `--help` 和 `stop`。日志分别是 `logs/update.log`、`logs/calculate.log`、`logs/all.log`。组合脚本遇到数据更新失败会停止，并返回非零退出码。首次使用新入口需要运行更新，以建立股票名称元数据 `stocks.parquet`；原有逐股缓存会继续增量使用。
+
+也可以直接运行：
+
+```bash
+.venv/bin/python -m stock_updater --help
+.venv/bin/python -m stock_calculator --help
+.venv/bin/python -m stock_scanner.scanner --help
+```
+
+重新安装项目后也提供 `a-share-data-update`、`a-share-macd-calculate` 和 `a-share-macd-scan` 命令。
+
+## 周期参数
+
+`daily`、`weekly`、`monthly` 分别表示日、周、月。下面以月线为例，其他周期将参数前缀替换即可。
+
+| 参数 | 意义 |
+| --- | --- |
+| `--monthly` | 仅输出月线信息，不过滤 |
+| `--monthly-bars 0 4` | 当前柱至前四根柱内曾发生金叉，两端包含 |
+| `--monthly-bars 2 6` | 前二至前六根柱内曾发生金叉，两端包含 |
+| `--monthly-dates 2026-01-01 2026-11-30` | 指定日期区间曾发生金叉，两端包含 |
+| `--monthly-upcoming` | 包含即将金叉，单独使用时只匹配即将金叉 |
+| `--monthly-bullish` | 额外要求当前 DIF ≥ DEA；可单独作为过滤条件 |
+
+设置任一周期条件会自动选择该周期，不需要再写 `--monthly`。未选择的周期不输出。
+
+同一周期的历史金叉与即将金叉取“或”，不同周期取“且”。同一周期同时指定柱数和日期范围时，要求同一次金叉同时落在两个范围内。范围搜索会检查历史所有金叉；输出列始终展示最近一次金叉，它可能比指定范围更新。
+
+仅提供 `--daily --weekly --monthly` 不算过滤条件，计算或组合命令会在开始前拒绝执行。数据更新命令不受此限制。原有硬编码金叉组合和三月涨幅条件不会自动应用到新流程。
+
+## 即将金叉
+
+沿用 MACD(10, 20, 8)，默认要求：
+
+1. 最近四根柱中 DIF 均低于 DEA，当前尚未金叉。
+2. `DEA − DIF` 连续三次柱间变化都缩小。
+3. 当前 DIF 高于前一根柱的 DIF。
+4. 当前间距除以最近三次的平均收敛速度，不大于两根柱。
+
+`--convergence-steps 3` 调整连续收敛次数，`--upcoming-horizon 2` 调整预计交叉柱数上限。它们同时作用于所有选中的周期。少于所需柱数时不认定即将金叉。
+
+```bash
+./calculate-stock-data.sh --daily-bars 0 10 --daily-upcoming \
+  --weekly --monthly --convergence-steps 3 --upcoming-horizon 2
+```
+
+该估算描述近期收敛趋势，不保证未来实际金叉。最新周柱和月柱包含当前未结束周期的数据，因此信号可能随行情变化。日期使用柱中最后一个实际交易日；柱数使用已有 K 线位置，不按自然日或自然周补齐。
+
+## 输出
+
+默认输出到 `results/`：
+
+- `latest.csv`、`latest.parquet`：所有计算成功的股票及已选周期列。
+- `matched.csv`、`matched.parquet`、`matched.html`：通过全部过滤条件的股票。
+- `matched_时间戳.csv`、`matched_时间戳.html`：本次筛选结果存档，同秒重复生成时追加序号。
+- `update_failures.csv`：更新失败的股票。
+- `calculation_failures.csv`、`calculation_failures.parquet`：计算失败的股票。
+
+每个选中周期输出“上次金叉时间、金叉距今柱数、状态”。当前柱发生金叉记为 `0`。仅靠即将金叉条件通过该周期时，时间为字符串 `-1`，柱数为整数 `-1`；历史金叉窗口与即将金叉同时满足时优先展示真实历史金叉。无历史金叉显示空值。历史上发生过金叉、但现在 DIF 低于 DEA 时，状态显示“金叉后已死叉”。
+
+HTML 使用中文表头，支持点击列名排序和点击股票名称打开行情。报表生成不请求外部网站。
+
+## 通用参数
+
+- `--data-dir`：缓存目录，默认读取 `.env` 中 `DATA_STORAGE_DIR`，未设置时为 `data`。
+- `--results-dir`：结果目录，默认 `results`。
+- `--start`、`--end`：数据区间，默认从 2018-01-01 至上海时区当天。计算只使用该区间内的缓存重新计算指标，改变起点可能影响 EMA 初始化。
+- `--include-st`：包含 ST 与 *ST，更新与计算默认排除。
+- `--limit`：按股票顺序限制处理数量。
+- 更新和组合命令另支持 `--workers`、`--timeout`、`--retries`、`--rate`、`--data-source`。
+
+计算可完全离线运行；缓存缺失或区间内无数据会记录为失败，并返回非零退出码。只有执行更新才会获取数据。现有旧流程生成的其他文件不会自动清理，以免删除已有结果。
