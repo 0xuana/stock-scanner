@@ -31,7 +31,7 @@
 ./scripts/run-stock-scanner.sh --no-script-filters --monthly-bars 0 4 --monthly-upcoming --weekly-bars 0 4 --daily
 ```
 
-三个脚本均支持 `--help` 和 `stop`。日志分别是 `logs/update.log`、`logs/calculate.log`、`logs/all.log`。组合脚本遇到个别股票更新失败会记录并跳过这些股票，继续计算其余股票；本次更新失败的股票不会使用旧缓存参加组合筛选。仅更新命令存在失败时返回非零退出码；组合命令以剩余股票的计算结果决定退出码。首次使用新入口需要运行更新，以建立股票名称元数据 `stocks.parquet`；原有逐股缓存会继续增量使用。
+三个脚本均支持 `--help` 和 `stop`。日志分别是 `logs/update.log`、`logs/calculate.log`、`logs/all.log`。程序日志只写文件，不再同时输出终端；帮助和参数校验错误仍正常显示。更新源自身的进度条或输出不属于 Python 日志，可能仍会显示。组合脚本遇到个别股票更新失败会记录并跳过这些股票，继续计算其余股票；本次更新失败的股票不会使用旧缓存参加组合筛选。仅更新命令存在失败时返回非零退出码；组合命令以剩余股票的计算结果决定退出码。首次使用新入口需要运行更新，以建立股票名称元数据 `stocks.parquet`；原有逐股缓存会继续增量使用。
 
 也可以直接运行：
 

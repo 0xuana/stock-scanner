@@ -72,7 +72,7 @@ def main(mode: str = "all") -> None:
     args = parse_args(mode)
     args.log_file.parent.mkdir(parents=True, exist_ok=True)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s",
-                        handlers=[logging.FileHandler(args.log_file, encoding="utf-8"), logging.StreamHandler()], force=True)
+                        handlers=[logging.FileHandler(args.log_file, encoding="utf-8")], force=True)
     interrupts = InterruptController()
     interrupts.install()
     skipped_symbols: tuple[str, ...] = ()
