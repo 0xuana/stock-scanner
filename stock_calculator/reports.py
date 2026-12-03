@@ -91,10 +91,11 @@ def export_reports(all_results: pl.DataFrame, matched: pl.DataFrame, failures: p
 <style>
 body{{font-family:system-ui,sans-serif;margin:24px;color:#1f2937}}
 h1{{font-size:1.35rem}}
-.table-wrap{{overflow-x:auto}}
+/* Keep the viewport as the sticky scroll container; wide tables scroll with the page. */
+.table-wrap{{overflow:visible}}
 table{{border-collapse:collapse;width:100%;white-space:nowrap}}
 th,td{{border:1px solid #d1d5db;padding:8px 10px;text-align:right}}
-th{{background:#f3f4f6;cursor:pointer;user-select:none;position:sticky;top:0}}
+th{{background:#f3f4f6;cursor:pointer;user-select:none;position:sticky;top:0;z-index:2;box-shadow:inset 0 -1px 0 #d1d5db}}
 th::after{{content:" ↕";color:#9ca3af}}
 th[data-direction="asc"]::after{{content:" ↑";color:#111827}}
 th[data-direction="desc"]::after{{content:" ↓";color:#111827}}
