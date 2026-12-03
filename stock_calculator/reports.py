@@ -28,9 +28,29 @@ def filter_filename(conditions: tuple[CycleCondition, ...]) -> str:
     return "-".join(parts)
 
 
+def describe_conditions(conditions: tuple[CycleCondition, ...], steps: int, horizon: float) -> str:
+    names = {"daily": "日线", "weekly": "周线", "monthly": "月线"}
+    descriptions = []
+    for condition in conditions:
+        events = []
+        if condition.bars is not None:
+            events.append(f"距今 {condition.bars[0]}～{condition.bars[1]} 根柱内金叉")
+        if condition.dates is not None:
+            events.append(f"{condition.dates[0]} 至 {condition.dates[1]} 内金叉")
+        text = "且".join(events)
+        if condition.upcoming:
+            trend = f"即将金叉（连续收敛 {steps} 次，预计 {horizon:g} 柱内交叉）"
+            text = f"（{text}）或{trend}" if text else trend
+        if condition.bullish:
+            text = f"（{text}），且当前 DIF ≥ DEA" if text else "当前 DIF ≥ DEA"
+        descriptions.append(f"{names[condition.cycle]}：{text or '仅展示'}")
+    return "；".join(descriptions)
+
+
 def export_reports(all_results: pl.DataFrame, matched: pl.DataFrame, failures: pl.DataFrame,
                    directory: Path, description: str,
-                   conditions: tuple[CycleCondition, ...], *, data_end: date | None = None) -> Path:
+                   conditions: tuple[CycleCondition, ...], *, data_end: date | None = None,
+                   adjust: str = "qfq") -> Path:
     directory.mkdir(parents=True, exist_ok=True)
     html_directory = directory / "html"
     html_directory.mkdir(parents=True, exist_ok=True)
@@ -80,6 +100,7 @@ def export_reports(all_results: pl.DataFrame, matched: pl.DataFrame, failures: p
                 content = f'<a href="{url}" target="_blank" rel="noopener noreferrer">{content}</a>'
             cells.append(f'<td data-sort-value="{html.escape(value, quote=True)}">{content}</td>')
         rows.append('<tr>'+''.join(cells)+'</tr>')
+    basis = "前复权" if adjust == "qfq" else "未复权"
     title = f"MACD 周期筛选结果（{generated:%Y-%m-%d}）"
     cutoff = data_end.isoformat() if data_end is not None else "未指定"
     document = f'''<!doctype html>
@@ -106,6 +127,7 @@ a{{color:#0369a1}}
 <body>
 <h1>{title}</h1>
 <p>报告生成时间：{generated:%Y-%m-%d %H:%M:%S}；数据截止日期：{cutoff}</p>
+<p>计算口径：{basis}；MACD(10,20,8)</p>
 <p>共 {matched.height} 只股票；点击任意列名排序。</p>
 <p>{html.escape(description)}</p>
 <p>-1 表示即将金叉；空值表示缓存历史内无金叉。</p>

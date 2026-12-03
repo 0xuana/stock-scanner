@@ -14,7 +14,7 @@ from stock_scanner.cache import ParquetCache
 from stock_scanner.cross_conditions import CycleCondition, evaluate_cycle, validate_conditions
 from stock_scanner.indicators import macd
 from stock_scanner.timeframe import to_monthly, to_weekly
-from .reports import export_reports
+from .reports import describe_conditions, export_reports
 from .price_context import PRICE_SCHEMA, price_context
 
 LOG = logging.getLogger(__name__)
@@ -88,9 +88,9 @@ def calculate(config: CalculationConfig) -> tuple[pl.DataFrame, pl.DataFrame]:
     all_results = pl.DataFrame(rows, schema=schema).sort("symbol")
     matched = pl.DataFrame(selected, schema=schema).sort("symbol")
     failed = pl.DataFrame(failures, schema={"symbol": pl.String, "error_type": pl.String, "error": pl.String}).sort("symbol")
-    description = '; '.join(str(condition) for condition in config.conditions)
-    description += f'; convergence_steps={config.convergence_steps}; upcoming_horizon={config.upcoming_horizon}'
-    report_path = export_reports(all_results, matched, failed, config.results_dir, description, config.conditions, data_end=end)
+    description = describe_conditions(config.conditions, config.convergence_steps, config.upcoming_horizon)
+    report_path = export_reports(all_results, matched, failed, config.results_dir, description,
+                                 config.conditions, data_end=end, adjust=config.adjust)
     LOG.info("report written: %s", report_path.name)
     LOG.info("calculated=%s matched=%s failures=%s", all_results.height, matched.height, failed.height)
     return matched, failed
