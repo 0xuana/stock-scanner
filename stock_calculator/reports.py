@@ -41,15 +41,14 @@ def export_reports(all_results: pl.DataFrame, matched: pl.DataFrame, failures: p
     stem = f"{generated:%Y%m%d-%H%M%S}_{filter_filename(conditions)}"
     archive = directory / stem
     sequence = 2
-    # Reserve a stem for the complete report set, even if a previous run was interrupted.
-    while (any(directory.glob(archive.name + ".*"))
-           or any(directory.glob(archive.name + "_*"))
-           or (html_directory / f"{archive.name}.html").exists()):
+    # Only HTML is exported; preserve existing reports with the same timestamp.
+    while (html_directory / f"{archive.name}.html").exists():
         archive = directory / f"{stem}-{sequence:02d}"
         sequence += 1
-    for suffix, frame in (("", matched), ("_all", all_results), ("_failures", failures)):
-        frame.write_csv(directory / f"{archive.name}{suffix}.csv")
-        frame.write_parquet(directory / f"{archive.name}{suffix}.parquet")
+    # 辅助导出默认停用；需要时取消下面三行的注释。
+    # for suffix, frame in (("", matched), ("_all", all_results), ("_failures", failures)):
+    #     frame.write_csv(directory / f"{archive.name}{suffix}.csv")
+    #     frame.write_parquet(directory / f"{archive.name}{suffix}.parquet")
     labels = {
         "symbol": "股票代码", "name": "股票名称",
         "three_month_low_distance_pct": "现价较近三月最低价涨幅（%）",
