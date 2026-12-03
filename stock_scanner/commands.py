@@ -28,7 +28,7 @@ def parse_args(mode: str = "all", argv: list[str] | None = None) -> argparse.Nam
     if mode != "calculate":
         parser.add_argument("--workers", type=int, default=24)
         parser.add_argument("--timeout", type=float, default=20)
-        parser.add_argument("--retries", type=int, default=5)
+        parser.add_argument("--retries", type=int, choices=(1, 2), default=2, help="total fetch attempts: 2 means one initial attempt and one retry")
         parser.add_argument("--rate", type=float, default=12)
         parser.add_argument("--data-source", choices=("auto", "tencent", "akshare"), default="auto")
     if mode != "update":
@@ -74,6 +74,7 @@ def main(mode: str = "all") -> None:
                         handlers=[logging.FileHandler(args.log_file, encoding="utf-8"), logging.StreamHandler()], force=True)
     interrupts = InterruptController()
     interrupts.install()
+    skipped_symbols: tuple[str, ...] = ()
     try:
         if mode != "calculate":
             from stock_updater import UpdateConfig, update_data
@@ -82,14 +83,16 @@ def main(mode: str = "all") -> None:
                 retries=args.retries, rate=args.rate, data_source=args.data_source,
                 include_st=args.include_st, limit=args.limit))
             if failed.height:
-                logging.error("update finished with %s failures; inspect update_failures.csv", failed.height)
-                raise SystemExit(1)
+                skipped_symbols = tuple(failed.get_column("symbol").to_list())
+                logging.warning("update finished with %s failures; skipping failed updates; inspect update_failures.csv", failed.height)
+                if mode == "update":
+                    raise SystemExit(1)
         if mode != "update":
             from stock_calculator import CalculationConfig, calculate
             _, failed = calculate(CalculationConfig(conditions=args.conditions, data_dir=args.data_dir,
                 results_dir=args.results_dir, start=args.start, end=args.end,
                 include_st=args.include_st, limit=args.limit, convergence_steps=args.convergence_steps,
-                upcoming_horizon=args.upcoming_horizon))
+                upcoming_horizon=args.upcoming_horizon, exclude_symbols=skipped_symbols))
             if failed.height:
                 raise SystemExit(1)
     except KeyboardInterrupt:

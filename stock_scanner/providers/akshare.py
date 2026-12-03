@@ -19,13 +19,14 @@ T = TypeVar("T")
 
 
 class AkShareProvider:
-    def __init__(self, *, timeout: float = 20.0, retries: int = 5, requests_per_second: float = 8.0, ak_module: Any | None = None) -> None:
+    def __init__(self, *, timeout: float = 20.0, retries: int = 2, requests_per_second: float = 8.0, ak_module: Any | None = None) -> None:
         bypass_environment_proxies(("push2his.eastmoney.com",))
         if ak_module is None:
             import akshare as ak_module
         self.ak = ak_module
         self.timeout = timeout
-        self.retries = retries
+        # Historical API name: retries is the total attempt count, not extra retries.
+        self.retries = max(1, min(retries, 2))
         self.rate_limiter = RateLimiter(requests_per_second)
 
     def _retry(self, operation: Callable[[], T], description: str) -> T:

@@ -28,6 +28,7 @@ class CalculationConfig:
     limit: int | None = None
     convergence_steps: int = 3
     upcoming_horizon: float = 2
+    exclude_symbols: tuple[str, ...] = ()
 
 
 def calculate(config: CalculationConfig) -> tuple[pl.DataFrame, pl.DataFrame]:
@@ -41,6 +42,8 @@ def calculate(config: CalculationConfig) -> tuple[pl.DataFrame, pl.DataFrame]:
         stocks = stocks.filter(~pl.col("name").str.to_uppercase().str.contains(r"\*?ST"))
     if config.limit is not None:
         stocks = stocks.head(config.limit)
+    if config.exclude_symbols:
+        stocks = stocks.filter(~pl.col("symbol").is_in(config.exclude_symbols))
     schema = {"symbol": pl.String, "name": pl.String}
     for condition in config.conditions:
         schema.update({f"{condition.cycle}_golden_cross_date": pl.String,

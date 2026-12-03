@@ -24,7 +24,7 @@ class UpdateConfig:
     end: date | None = None
     workers: int = 24
     timeout: float = 20
-    retries: int = 5
+    retries: int = 2
     rate: float = 12
     data_source: str = "auto"
     include_st: bool = False

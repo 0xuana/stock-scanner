@@ -49,7 +49,7 @@ class ScanConfig:
     end: date = date.today()
     workers: int = 24
     timeout: float = 20.0
-    retries: int = 5
+    retries: int = 2
     requests_per_second: float = 12.0
     limit: int | None = None
     data_source: str = "auto"

@@ -21,9 +21,9 @@ class TencentProvider:
     PATH = "/appstock/app/fqkline/get"
     USER_AGENT = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
 
-    def __init__(self, *, timeout: float = 20.0, retries: int = 5, requests_per_second: float = 8.0, fallback: MarketDataProvider | None = None) -> None:
+    def __init__(self, *, timeout: float = 20.0, retries: int = 2, requests_per_second: float = 8.0, fallback: MarketDataProvider | None = None) -> None:
         self.timeout = timeout
-        self.retries = retries
+        self.retries = max(1, min(retries, 2))
         self.rate_limiter = RateLimiter(requests_per_second)
         self.fallback = fallback
         self._host_lock = threading.Lock()
@@ -67,7 +67,9 @@ class TencentProvider:
     def _fetch_window(self, market_symbol: str, start: date, end: date) -> list[list[Any]]:
         parameter = f"{market_symbol},day,{start.isoformat()},{end.isoformat()},640,"
         errors: list[str] = []
-        for host in self._available_hosts():
+        # Reserve the second attempt for the fallback provider when available.
+        host_attempts = 1 if self.fallback is not None else self.retries
+        for host in self._available_hosts()[:host_attempts]:
             self.rate_limiter.wait()
             try:
                 response = self._session().get(host + self.PATH, params={"param": parameter}, timeout=(min(self.timeout, 8), self.timeout))
@@ -107,7 +109,7 @@ class TencentProvider:
         try:
             return self._tencent_daily_bars(symbol, start, end)
         except Exception as exc:
-            if self.fallback is None:
+            if self.fallback is None or self.retries < 2:
                 raise
             LOG.warning("Tencent failed for %s, falling back: %s", symbol, exc)
             return self.fallback.daily_bars(symbol, start, end)
