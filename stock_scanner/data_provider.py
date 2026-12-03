@@ -1,8 +1,8 @@
 """Compatibility imports for the provider package."""
 
 from .providers import (
-    AkShareProvider,
     DAILY_SCHEMA,
+    AkShareProvider,
     MarketDataProvider,
     RateLimiter,
     TencentProvider,
@@ -10,8 +10,8 @@ from .providers import (
 )
 
 __all__ = [
-    "AkShareProvider",
     "DAILY_SCHEMA",
+    "AkShareProvider",
     "MarketDataProvider",
     "RateLimiter",
     "TencentProvider",
