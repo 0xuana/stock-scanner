@@ -201,3 +201,26 @@ results/failures.csv
 ```bash
 .venv/bin/pytest
 ```
+
+## 复权选项与计算口径
+
+更新、计算和组合命令统一支持 `--adjust {qfq,none}`，默认 `qfq`（前复权）。`none` 关闭复权，直接使用未复权价格。MACD 参数固定保留 **(10,20,8)**，日线、周线、月线和报表价格字段均使用所选口径。
+
+```bash
+# 默认前复权；sh 内不需要配置复权参数
+./scripts/run-stock-scanner.sh
+
+# 显式选择前复权更新，或关闭复权后计算
+./scripts/update-stock-data.sh --adjust qfq
+./scripts/calculate-stock-data.sh --adjust none
+
+# 查看 CLI 选项
+.venv/bin/python -m stock_updater --help
+.venv/bin/python -m stock_calculator --help
+```
+
+`DATA_STORAGE_DIR` 下原有逐股 Parquet 继续保存未复权行情；独立的 `qfq/` 子目录保存前复权日线，附有价格口径及数据截止日期标记。首次使用前复权、或更改 `--end` 后，请先运行更新命令生成对应截止日的缓存，再离线计算。缺少对应前复权缓存时会记录失败，不会静默使用未复权数据替代。
+
+前复权会依据除权除息因子重建完整历史，不能仅追加当天价格。已有完整未复权缓存可直接结合新获取的因子转换，无需重新下载整段原始行情。沪深优先使用 BaoStock 因子，北交所使用新浪因子，异常时保持既定备用源顺序。生成的 HTML 明确显示“前复权/未复权”和 `MACD(10,20,8)`。
+
+默认截止日期仍为上海时区前一自然日。周/月柱按该截止日的日线聚合，当前未结束周期的信号可能继续变化。不同复权算法、数据源和指标参数可能与其他看盘软件存在数值差异。
