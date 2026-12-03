@@ -8,22 +8,41 @@ from pathlib import Path
 import polars as pl
 
 from stock_scanner.refresh_state import SHANGHAI
+from stock_scanner.cross_conditions import CycleCondition
+
+
+def filter_filename(conditions: tuple[CycleCondition, ...]) -> str:
+    """Encode selected cycles, including display-only cycles, in D/W/M order."""
+    parts = []
+    for condition in sorted(conditions, key=lambda item: ("daily", "weekly", "monthly").index(item.cycle)):
+        part = {"daily": "D", "weekly": "W", "monthly": "M"}[condition.cycle]
+        if condition.bars is not None:
+            part += f"_{condition.bars[0]}_{condition.bars[1]}"
+        if condition.dates is not None:
+            part += f"_dates_{condition.dates[0]:%Y%m%d}_{condition.dates[1]:%Y%m%d}"
+        if condition.upcoming:
+            part += "_t"
+        if condition.bullish:
+            part += "_bull"
+        parts.append(part)
+    return "-".join(parts)
 
 
 def export_reports(all_results: pl.DataFrame, matched: pl.DataFrame, failures: pl.DataFrame,
-                   directory: Path, description: str) -> None:
+                   directory: Path, description: str,
+                   conditions: tuple[CycleCondition, ...]) -> Path:
     directory.mkdir(parents=True, exist_ok=True)
-    for stem, frame in (("latest", all_results), ("matched", matched), ("calculation_failures", failures)):
-        frame.write_csv(directory / f"{stem}.csv")
-        frame.write_parquet(directory / f"{stem}.parquet")
     generated = datetime.now(SHANGHAI)
-    stem = f"matched_{generated:%Y%m%d-%H%M%S}"
+    stem = f"{generated:%Y%m%d-%H%M%S}_{filter_filename(conditions)}"
     archive = directory / stem
     sequence = 2
-    while archive.with_suffix(".html").exists() or archive.with_suffix(".csv").exists():
+    # Reserve a stem for the complete report set, even if a previous run was interrupted.
+    while any(directory.glob(archive.name + ".*")) or any(directory.glob(archive.name + "_*")):
         archive = directory / f"{stem}-{sequence:02d}"
         sequence += 1
-    matched.write_csv(archive.with_suffix(".csv"))
+    for suffix, frame in (("", matched), ("_all", all_results), ("_failures", failures)):
+        frame.write_csv(directory / f"{archive.name}{suffix}.csv")
+        frame.write_parquet(directory / f"{archive.name}{suffix}.parquet")
     labels = {"symbol": "股票代码", "name": "股票名称"}
     for cycle, name in (("daily", "日线"), ("weekly", "周线"), ("monthly", "月线")):
         labels.update({f"{cycle}_golden_cross_date": f"{name}上次金叉时间",
@@ -58,4 +77,4 @@ if(x===''||y==='')return x===y?0:x===''?1:-1;
 return direction*x.localeCompare(y,'zh-CN',{{numeric:true}});}}).forEach(row=>body.appendChild(row));
 }};}});</script></html>'''
     archive.with_suffix('.html').write_text(document, encoding='utf-8')
-    (directory / 'matched.html').write_text(document, encoding='utf-8')
+    return archive.with_suffix(".html")
