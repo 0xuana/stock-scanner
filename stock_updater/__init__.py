@@ -82,10 +82,12 @@ def update_data(config: UpdateConfig, provider: MarketDataProvider | None = None
             valid_basis = (not adjusted.is_empty() and "_price_adjustment" in adjusted.columns
                            and "_adjustment_end" in adjusted.columns
                            and adjusted.get_column("_price_adjustment").unique().to_list() == ["qfq"]
-                           and adjusted.get_column("_adjustment_end").unique().to_list() == [end])
+                           and adjusted.get_column("_adjustment_end").unique().to_list() == [end]
+                           and adjusted.get_column("date").min() <= daily.get_column("date").min()
+                           and adjusted_cache.path_for(symbol).stat().st_mtime_ns >= cache.path_for(symbol).stat().st_mtime_ns)
             if refresh or not valid_basis:
                 # Rebuild the whole adjusted history: dividends can change all older prices.
-                adjusted = provider.qfq_bars(symbol, daily, config.start, end)
+                adjusted = provider.qfq_bars(symbol, daily, daily.get_column("date").min(), end)
                 if adjusted.is_empty():
                     raise ValueError("no forward-adjusted daily bars available")
                 adjusted_cache.write(symbol, adjusted.with_columns(

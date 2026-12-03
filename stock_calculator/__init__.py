@@ -67,6 +67,9 @@ def calculate(config: CalculationConfig) -> tuple[pl.DataFrame, pl.DataFrame]:
                     or daily.get_column("_price_adjustment").unique().to_list() != ["qfq"]
                     or daily.get_column("_adjustment_end").unique().to_list() != [end]):
                     raise ValueError("matching forward-adjusted cache missing; run update with --adjust qfq for this cutoff first")
+                raw_path = config.data_dir / f"{symbol}.parquet"
+                if raw_path.exists() and raw_path.stat().st_mtime_ns > cache.path_for(symbol).stat().st_mtime_ns:
+                    raise ValueError("raw history changed after forward adjustment; run update with --adjust qfq first")
             if config.start is not None:
                 daily = daily.filter(pl.col("date") >= config.start)
             daily = daily.filter(pl.col("date") <= end)
