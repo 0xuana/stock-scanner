@@ -4,14 +4,14 @@
 
 ## 脚本内修改筛选条件
 
-直接修改 `calculate-stock-data.sh` 或 `run-stock-scanner.sh` 顶部的 `FILTER_ARGS` 数组即可。参数旁附有中文说明：在行首加 `#` 停用，删除 `#` 启用，修改数字即可调整范围。两个脚本分别保存自己的配置。
+直接修改 `scripts/calculate-stock-data.sh` 或 `scripts/run-stock-scanner.sh` 顶部的 `FILTER_ARGS` 数组即可。参数旁附有中文说明：在行首加 `#` 停用，删除 `#` 启用，修改数字即可调整范围。两个脚本分别保存自己的配置。
 
 默认配置是：月线最近五根柱金叉或即将金叉，日线和周线只展示；连续收敛次数为 3，预计交叉柱数上限为 2。修改后直接运行即可：
 
 ```bash
-./calculate-stock-data.sh
+./scripts/calculate-stock-data.sh
 # 或先更新再计算
-./run-stock-scanner.sh
+./scripts/run-stock-scanner.sh
 ```
 
 例如，将 `--monthly-bars 0 4` 改成 `--monthly-bars 0 2`，就变成最近三根月柱；注释掉 `--monthly-upcoming`，就只接受已经发生的金叉。启用示例行 `--weekly-bars 0 4`，会额外要求周线最近五根柱金叉。
@@ -22,13 +22,13 @@
 
 ```bash
 # 仅更新，不要求过滤条件
-./update-stock-data.sh
+./scripts/update-stock-data.sh
 
 # 只计算：月线最近五根柱金叉，周线只展示
-./calculate-stock-data.sh --no-script-filters --monthly-bars 0 4 --weekly
+./scripts/calculate-stock-data.sh --no-script-filters --monthly-bars 0 4 --weekly
 
 # 更新成功后计算：月线最近五根柱金叉或者即将金叉；同时要求周线最近五根柱金叉
-./run-stock-scanner.sh --no-script-filters --monthly-bars 0 4 --monthly-upcoming --weekly-bars 0 4 --daily
+./scripts/run-stock-scanner.sh --no-script-filters --monthly-bars 0 4 --monthly-upcoming --weekly-bars 0 4 --daily
 ```
 
 三个脚本均支持 `--help` 和 `stop`。日志分别是 `logs/update.log`、`logs/calculate.log`、`logs/all.log`。组合脚本遇到数据更新失败会停止，并返回非零退出码。首次使用新入口需要运行更新，以建立股票名称元数据 `stocks.parquet`；原有逐股缓存会继续增量使用。
@@ -74,7 +74,7 @@
 `--convergence-steps 3` 调整连续收敛次数，`--upcoming-horizon 2` 调整预计交叉柱数上限。它们同时作用于所有选中的周期。少于所需柱数时不认定即将金叉。
 
 ```bash
-./calculate-stock-data.sh --no-script-filters --daily-bars 0 10 --daily-upcoming \
+./scripts/calculate-stock-data.sh --no-script-filters --daily-bars 0 10 --daily-upcoming \
   --weekly --monthly --convergence-steps 3 --upcoming-horizon 2
 ```
 

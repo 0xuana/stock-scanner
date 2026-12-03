@@ -27,7 +27,7 @@ FILTER_ARGS=(
 )
 # 其他命令行参数会附加在配置后面；重复的数值或范围参数以命令行为准。
 # 如需完全忽略这里的默认条件，将 --no-script-filters 放在第一个参数：
-# ./calculate-stock-data.sh --no-script-filters --daily-bars 0 10 --monthly
+# 从项目根目录运行：./scripts/calculate-stock-data.sh --no-script-filters --daily-bars 0 10 --monthly
 if [[ "${1:-}" == "--no-script-filters" ]]; then
     FILTER_ARGS=()
     shift
@@ -35,10 +35,12 @@ fi
 # ==================== 筛选配置结束 ====================
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-PYTHON="${SCRIPT_DIR}/.venv/bin/python"
-PID_FILE="${SCRIPT_DIR}/logs/calculate.pid"
+# 脚本位于 scripts，虚拟环境、缓存和日志均以项目根目录为准。
+PROJECT_ROOT="$(cd -- "${SCRIPT_DIR}/.." && pwd)"
+PYTHON="${PROJECT_ROOT}/.venv/bin/python"
+PID_FILE="${PROJECT_ROOT}/logs/calculate.pid"
 
-cd "${SCRIPT_DIR}"
+cd "${PROJECT_ROOT}"
 
 if [[ "${1:-}" == "stop" ]]; then
     if [[ ! -f "${PID_FILE}" ]]; then

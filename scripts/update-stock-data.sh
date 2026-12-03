@@ -2,10 +2,12 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-PYTHON="${SCRIPT_DIR}/.venv/bin/python"
-PID_FILE="${SCRIPT_DIR}/logs/update.pid"
+# 脚本位于 scripts，虚拟环境、缓存和日志均以项目根目录为准。
+PROJECT_ROOT="$(cd -- "${SCRIPT_DIR}/.." && pwd)"
+PYTHON="${PROJECT_ROOT}/.venv/bin/python"
+PID_FILE="${PROJECT_ROOT}/logs/update.pid"
 
-cd "${SCRIPT_DIR}"
+cd "${PROJECT_ROOT}"
 
 if [[ "${1:-}" == "stop" ]]; then
     if [[ ! -f "${PID_FILE}" ]]; then
