@@ -9,7 +9,7 @@ cd "${SCRIPT_DIR}"
 
 if [[ "${1:-}" == "stop" ]]; then
     if [[ ! -f "${PID_FILE}" ]]; then
-        echo "扫描器未在运行（未找到 ${PID_FILE}）。" >&2
+        echo "扫描器未在运行（未找到 PID 文件）。" >&2
         exit 1
     fi
     read -r scanner_pid < "${PID_FILE}"
@@ -24,8 +24,8 @@ if [[ "${1:-}" == "stop" ]]; then
 fi
 
 if [[ ! -x "${PYTHON}" ]]; then
-    echo "$(date '+%F %T') ERROR 未找到虚拟环境 Python：${PYTHON}" >&2
-    echo "$(date '+%F %T') ERROR 请先在 ${SCRIPT_DIR} 创建 .venv 并安装项目依赖。" >&2
+    echo "$(date '+%F %T') ERROR 未找到虚拟环境 Python。" >&2
+    echo "$(date '+%F %T') ERROR 请先创建 .venv 并安装项目依赖。" >&2
     exit 1
 fi
 

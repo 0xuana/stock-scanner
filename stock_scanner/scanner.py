@@ -244,96 +244,13 @@ def run_scan(
 
 
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(
-        description="Scan all A-shares using multi-timeframe MACD"
-    )
-    parser.add_argument("--data-dir", type=Path, default=DEFAULT_DATA_DIR)
-    parser.add_argument("--results-dir", type=Path, default=Path("results"))
-    parser.add_argument("--start", type=date.fromisoformat, default=date(2018, 1, 1))
-    parser.add_argument("--end", type=date.fromisoformat, default=date.today())
-    parser.add_argument("--workers", type=int, default=24)
-    parser.add_argument("--timeout", type=float, default=20.0)
-    parser.add_argument("--retries", type=int, default=5)
-    parser.add_argument(
-        "--rate", type=float, default=12.0, help="maximum market-data requests per second"
-    )
-    parser.add_argument(
-        "--limit", type=int, help="only scan the first N symbols (useful for smoke tests)"
-    )
-    parser.add_argument(
-        "--data-source",
-        choices=("auto", "tencent", "akshare"),
-        default="auto",
-        help="daily K-line source; auto falls back Tencent -> AkShare",
-    )
-    parser.add_argument(
-        "--include-st",
-        action="store_true",
-        help="include ST and *ST stocks in the scan universe",
-    )
-    parser.add_argument(
-        "--log-file",
-        type=Path,
-        default=Path("logs/scanner.log"),
-        help="append all output to this log file",
-    )
-    return parser.parse_args()
+    from .commands import parse_args as parse_command_args
+    return parse_command_args("all")
 
 
 def main() -> None:
-    args = parse_args()
-    args.log_file.parent.mkdir(parents=True, exist_ok=True)
-    with args.log_file.open("a", encoding="utf-8", buffering=1) as output:
-        with contextlib.redirect_stdout(output), contextlib.redirect_stderr(output):
-            logging.basicConfig(
-                level=logging.INFO,
-                format="%(asctime)s %(levelname)s %(threadName)s %(message)s",
-                handlers=[logging.FileHandler(args.log_file, encoding="utf-8")],
-                force=True,
-            )
-            if args.workers <= 0:
-                LOG.error("--workers must be positive")
-                raise SystemExit(2)
-            if args.rate <= 0:
-                LOG.error("--rate must be positive")
-                raise SystemExit(2)
-            LOG.info(
-                "scan started: source=%s workers=%s rate=%s retries=%s timeout=%s",
-                args.data_source,
-                args.workers,
-                args.rate,
-                args.retries,
-                args.timeout,
-            )
-            interrupts = InterruptController()
-            interrupts.install()
-            try:
-                matched, failures = run_scan(
-                    ScanConfig(
-                        data_dir=args.data_dir,
-                        results_dir=args.results_dir,
-                        initial_start=args.start,
-                        end=args.end,
-                        workers=args.workers,
-                        timeout=args.timeout,
-                        retries=args.retries,
-                        requests_per_second=args.rate,
-                        limit=args.limit,
-                        data_source=args.data_source,
-                        include_st=args.include_st,
-                    )
-                )
-            except KeyboardInterrupt:
-                LOG.warning("scan interrupted by user")
-                raise SystemExit(130) from None
-            LOG.info(
-                "scan finished: matched=%s failures=%s results=%s",
-                matched.height,
-                failures.height,
-                args.results_dir,
-            )
-            if not matched.is_empty():
-                LOG.info("matched stocks:\n%s", matched.select("symbol", "name"))
+    from .commands import main as run_command
+    run_command("all")
 
 
 if __name__ == "__main__":
