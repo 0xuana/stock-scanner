@@ -71,6 +71,10 @@ class FakeProvider:
             "open": closes, "high": closes, "low": closes, "close": closes,
             "volume": [1.0] * 100, "amount": [1.0] * 100})
 
+    def qfq_bars(self, symbol, raw, start, end):
+        # This fixture has no corporate actions, so its adjusted prices equal raw prices.
+        return raw.filter(pl.col("date").is_between(start, end))
+
 
 def test_update_then_calculate_offline_and_combine_cycles(tmp_path, monkeypatch):
     data, results = tmp_path / "data", tmp_path / "results"

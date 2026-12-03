@@ -8,6 +8,7 @@ from pathlib import Path
 
 import polars as pl
 
+from stock_scanner.adjustment import ADJUSTMENTS
 from stock_scanner.dates import default_end_date
 from stock_scanner.cache import ParquetCache
 from stock_scanner.cross_conditions import CycleCondition, evaluate_cycle, validate_conditions
@@ -31,12 +32,15 @@ class CalculationConfig:
     convergence_steps: int = 3
     upcoming_horizon: float = 2
     exclude_symbols: tuple[str, ...] = ()
+    adjust: str = "qfq"
 
 
 def calculate(config: CalculationConfig) -> tuple[pl.DataFrame, pl.DataFrame]:
     validate_conditions(config.conditions)
     end = config.end or default_end_date()
-    cache = ParquetCache(config.data_dir)
+    if config.adjust not in ADJUSTMENTS:
+        raise ValueError("adjust must be qfq or none")
+    cache = ParquetCache(config.data_dir / "qfq" if config.adjust == "qfq" else config.data_dir)
     metadata = config.data_dir / "stocks.parquet"
     if not metadata.exists():
         raise ValueError("stock metadata missing; run the update command first")
@@ -57,6 +61,12 @@ def calculate(config: CalculationConfig) -> tuple[pl.DataFrame, pl.DataFrame]:
         symbol = str(stock["symbol"])
         try:
             daily = cache.read(symbol)
+            if config.adjust == "qfq":
+                if (daily.is_empty() or "_price_adjustment" not in daily.columns
+                    or "_adjustment_end" not in daily.columns
+                    or daily.get_column("_price_adjustment").unique().to_list() != ["qfq"]
+                    or daily.get_column("_adjustment_end").unique().to_list() != [end]):
+                    raise ValueError("matching forward-adjusted cache missing; run update with --adjust qfq for this cutoff first")
             if config.start is not None:
                 daily = daily.filter(pl.col("date") >= config.start)
             daily = daily.filter(pl.col("date") <= end)

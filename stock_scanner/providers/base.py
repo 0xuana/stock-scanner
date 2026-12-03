@@ -26,6 +26,8 @@ class MarketDataProvider(Protocol):
 
     def daily_bars(self, symbol: str, start: date, end: date) -> pl.DataFrame: ...
 
+    def qfq_bars(self, symbol: str, raw: pl.DataFrame, start: date, end: date) -> pl.DataFrame: ...
+
 
 class RateLimiter:
     """Thread-safe minimum interval limiter shared by concurrent calls."""

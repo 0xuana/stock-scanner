@@ -10,6 +10,7 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
+from .adjustment import ADJUSTMENTS
 from .dates import default_end_date
 from .cross_conditions import CycleCondition, validate_conditions
 from .refresh_state import SHANGHAI
@@ -23,6 +24,7 @@ def parse_args(mode: str = "all", argv: list[str] | None = None) -> argparse.Nam
     parser.add_argument("--results-dir", type=Path, default=Path("results"))
     parser.add_argument("--start", type=date.fromisoformat, default=date(2018, 1, 1))
     parser.add_argument("--end", type=date.fromisoformat, default=default_end_date(), help="inclusive cutoff date; defaults to yesterday in Asia/Shanghai")
+    parser.add_argument("--adjust", choices=ADJUSTMENTS, default="qfq", help="price basis: qfq=forward adjusted (default), none=unadjusted; MACD stays (10,20,8)")
     parser.add_argument("--include-st", action="store_true")
     parser.add_argument("--limit", type=int)
     parser.add_argument("--log-file", type=Path, default=Path(f"logs/{mode}.log"))
@@ -83,7 +85,7 @@ def main(mode: str = "all") -> None:
             failed = update_data(UpdateConfig(data_dir=args.data_dir, results_dir=args.results_dir,
                 start=args.start, end=args.end, workers=args.workers, timeout=args.timeout,
                 rate=args.rate, data_source=args.data_source,
-                include_st=args.include_st, limit=args.limit, latest_only=args.latest_only))
+                include_st=args.include_st, limit=args.limit, latest_only=args.latest_only, adjust=args.adjust))
             if failed.height:
                 skipped_symbols = tuple(failed.get_column("symbol").to_list())
                 logging.warning("update finished with %s failures; skipping failed updates; inspect update_failures.csv", failed.height)
@@ -94,7 +96,7 @@ def main(mode: str = "all") -> None:
             _, failed = calculate(CalculationConfig(conditions=args.conditions, data_dir=args.data_dir,
                 results_dir=args.results_dir, start=args.start, end=args.end,
                 include_st=args.include_st, limit=args.limit, convergence_steps=args.convergence_steps,
-                upcoming_horizon=args.upcoming_horizon, exclude_symbols=skipped_symbols))
+                upcoming_horizon=args.upcoming_horizon, exclude_symbols=skipped_symbols, adjust=args.adjust))
             if failed.height:
                 raise SystemExit(1)
     except KeyboardInterrupt:
