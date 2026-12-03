@@ -37,7 +37,7 @@ def test_tencent_market_prefix_routes_stock_codes() -> None:
     assert TencentProvider._market_prefix("920982") == "bj"
 
 
-def test_auto_provider_builds_tencent_akshare_chain(monkeypatch) -> None:
+def test_auto_provider_builds_fixed_primary_backup_chain(monkeypatch) -> None:
     class FakeAkShare:
         def __init__(self, **kwargs) -> None:
             self.kwargs = kwargs
@@ -46,5 +46,6 @@ def test_auto_provider_builds_tencent_akshare_chain(monkeypatch) -> None:
 
     provider = build_provider("auto")
 
-    assert isinstance(provider, TencentProvider)
-    assert isinstance(provider.fallback, FakeAkShare)
+    assert [name for name, _ in provider.sources] == ["baostock", "sina", "akshare", "tencent"]
+    assert provider.retry_primary is True
+    assert isinstance(provider.sources[2][1], FakeAkShare)
