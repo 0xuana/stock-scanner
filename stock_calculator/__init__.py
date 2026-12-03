@@ -80,7 +80,7 @@ def calculate(config: CalculationConfig) -> tuple[pl.DataFrame, pl.DataFrame]:
     failed = pl.DataFrame(failures, schema={"symbol": pl.String, "error_type": pl.String, "error": pl.String}).sort("symbol")
     description = '; '.join(str(condition) for condition in config.conditions)
     description += f'; convergence_steps={config.convergence_steps}; upcoming_horizon={config.upcoming_horizon}'
-    report_path = export_reports(all_results, matched, failed, config.results_dir, description, config.conditions)
+    report_path = export_reports(all_results, matched, failed, config.results_dir, description, config.conditions, data_end=end)
     LOG.info("report written: %s", report_path.name)
     LOG.info("calculated=%s matched=%s failures=%s", all_results.height, matched.height, failed.height)
     return matched, failed
