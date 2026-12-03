@@ -8,13 +8,14 @@ import contextlib
 import logging
 import os
 from concurrent.futures import Future, ThreadPoolExecutor, as_completed
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime
 from pathlib import Path
 
 import polars as pl
 from dotenv import load_dotenv
 
+from .dates import default_end_date
 from .cache import ParquetCache
 from .providers import MarketDataProvider, build_provider
 from .refresh_state import RefreshState, SHANGHAI
@@ -46,7 +47,7 @@ class ScanConfig:
     data_dir: Path = DEFAULT_DATA_DIR
     results_dir: Path = Path("results")
     initial_start: date = date(2010, 1, 1)
-    end: date = date.today()
+    end: date = field(default_factory=default_end_date)
     workers: int = 24
     timeout: float = 20.0
     retries: int = 2

@@ -10,6 +10,7 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
+from .dates import default_end_date
 from .cross_conditions import CycleCondition, validate_conditions
 from .refresh_state import SHANGHAI
 from .shutdown import InterruptController
@@ -21,7 +22,7 @@ def parse_args(mode: str = "all", argv: list[str] | None = None) -> argparse.Nam
     parser.add_argument("--data-dir", type=Path, default=Path(os.getenv("DATA_STORAGE_DIR") or "data"))
     parser.add_argument("--results-dir", type=Path, default=Path("results"))
     parser.add_argument("--start", type=date.fromisoformat, default=date(2018, 1, 1))
-    parser.add_argument("--end", type=date.fromisoformat, default=datetime.now(SHANGHAI).date())
+    parser.add_argument("--end", type=date.fromisoformat, default=default_end_date(), help="inclusive cutoff date; defaults to yesterday in Asia/Shanghai")
     parser.add_argument("--include-st", action="store_true")
     parser.add_argument("--limit", type=int)
     parser.add_argument("--log-file", type=Path, default=Path(f"logs/{mode}.log"))

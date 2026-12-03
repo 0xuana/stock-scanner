@@ -9,6 +9,7 @@ from pathlib import Path
 
 import polars as pl
 
+from stock_scanner.dates import default_end_date
 from stock_scanner.cache import ParquetCache
 from stock_scanner.providers import MarketDataProvider, build_provider
 from stock_scanner.refresh_state import RefreshState, SHANGHAI
@@ -36,7 +37,7 @@ def update_data(config: UpdateConfig, provider: MarketDataProvider | None = None
     if config.workers <= 0 or config.rate <= 0:
         raise ValueError("workers and rate must be positive")
     now = datetime.now(SHANGHAI)
-    end = config.end or now.date()
+    end = config.end or default_end_date(now)
     provider = provider or build_provider(config.data_source, timeout=config.timeout,
                                          retries=config.retries, requests_per_second=config.rate)
     stocks = provider.stock_list().select("symbol", "name")

@@ -8,6 +8,7 @@ from pathlib import Path
 
 import polars as pl
 
+from stock_scanner.dates import default_end_date
 from stock_scanner.cache import ParquetCache
 from stock_scanner.cross_conditions import CycleCondition, evaluate_cycle, validate_conditions
 from stock_scanner.indicators import macd
@@ -33,6 +34,7 @@ class CalculationConfig:
 
 def calculate(config: CalculationConfig) -> tuple[pl.DataFrame, pl.DataFrame]:
     validate_conditions(config.conditions)
+    end = config.end or default_end_date()
     cache = ParquetCache(config.data_dir)
     metadata = config.data_dir / "stocks.parquet"
     if not metadata.exists():
@@ -56,8 +58,7 @@ def calculate(config: CalculationConfig) -> tuple[pl.DataFrame, pl.DataFrame]:
             daily = cache.read(symbol)
             if config.start is not None:
                 daily = daily.filter(pl.col("date") >= config.start)
-            if config.end is not None:
-                daily = daily.filter(pl.col("date") <= config.end)
+            daily = daily.filter(pl.col("date") <= end)
             if daily.is_empty():
                 raise ValueError("no cached daily bars in requested interval; run update first")
             row = {"symbol": symbol, "name": str(stock["name"])}
