@@ -26,11 +26,12 @@ def parse_args(mode: str = "all", argv: list[str] | None = None) -> argparse.Nam
     parser.add_argument("--limit", type=int)
     parser.add_argument("--log-file", type=Path, default=Path(f"logs/{mode}.log"))
     if mode != "calculate":
+        parser.add_argument("--latest-only", action="store_true", help="update existing caches forward without backfilling before their first bar")
         parser.add_argument("--workers", type=int, default=24)
         parser.add_argument("--timeout", type=float, default=20)
         parser.add_argument("--retries", type=int, choices=(1, 2), default=2, help="total fetch attempts: 2 means one initial attempt and one retry")
         parser.add_argument("--rate", type=float, default=12)
-        parser.add_argument("--data-source", choices=("auto", "tencent", "akshare"), default="auto")
+        parser.add_argument("--data-source", choices=("auto", "tencent", "akshare", "baostock"), default="auto")
     if mode != "update":
         for cycle in ("daily", "weekly", "monthly"):
             parser.add_argument(f"--{cycle}", action="store_true", help="show cycle columns without filtering")
@@ -81,7 +82,7 @@ def main(mode: str = "all") -> None:
             failed = update_data(UpdateConfig(data_dir=args.data_dir, results_dir=args.results_dir,
                 start=args.start, end=args.end, workers=args.workers, timeout=args.timeout,
                 retries=args.retries, rate=args.rate, data_source=args.data_source,
-                include_st=args.include_st, limit=args.limit))
+                include_st=args.include_st, limit=args.limit, latest_only=args.latest_only))
             if failed.height:
                 skipped_symbols = tuple(failed.get_column("symbol").to_list())
                 logging.warning("update finished with %s failures; skipping failed updates; inspect update_failures.csv", failed.height)

@@ -9,6 +9,7 @@ description = "A simple full-market A-share MACD scanner"
 requires-python = ">=3.11"
 dependencies = [
   "akshare>=1.17",
+  "baostock>=0.9.4",
   "dotenv>=0.9.9",
   "polars>=1.20",
   "pyarrow>=15",

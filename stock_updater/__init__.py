@@ -29,6 +29,7 @@ class UpdateConfig:
     data_source: str = "auto"
     include_st: bool = False
     limit: int | None = None
+    latest_only: bool = False
 
 
 def update_data(config: UpdateConfig, provider: MarketDataProvider | None = None) -> pl.DataFrame:
@@ -55,7 +56,12 @@ def update_data(config: UpdateConfig, provider: MarketDataProvider | None = None
     def update_one(stock: dict[str, object]) -> None:
         symbol = str(stock["symbol"])
         refresh = state.should_refresh(symbol, end, now)
-        daily = cache.update(provider, symbol, initial_start=config.start, end=end, refresh=refresh)
+        initial_start = config.start
+        if config.latest_only:
+            cached = cache.read(symbol)
+            if not cached.is_empty():
+                initial_start = max(initial_start, cached.get_column("date").min())
+        daily = cache.update(provider, symbol, initial_start=initial_start, end=end, refresh=refresh)
         if daily.is_empty():
             raise ValueError("no daily bars available")
         if refresh:
