@@ -1,0 +1,80 @@
+"""Offline MACD calculation service, using only cached daily bars."""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import date
+import logging
+from pathlib import Path
+
+import polars as pl
+
+from stock_scanner.cache import ParquetCache
+from stock_scanner.cross_conditions import CycleCondition, evaluate_cycle, validate_conditions
+from stock_scanner.indicators import macd
+from stock_scanner.timeframe import to_monthly, to_weekly
+from .reports import export_reports
+
+LOG = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class CalculationConfig:
+    conditions: tuple[CycleCondition, ...]
+    data_dir: Path = Path("data")
+    results_dir: Path = Path("results")
+    start: date | None = None
+    end: date | None = None
+    include_st: bool = False
+    limit: int | None = None
+    convergence_steps: int = 3
+    upcoming_horizon: float = 2
+
+
+def calculate(config: CalculationConfig) -> tuple[pl.DataFrame, pl.DataFrame]:
+    validate_conditions(config.conditions)
+    cache = ParquetCache(config.data_dir)
+    metadata = config.data_dir / "stocks.parquet"
+    if not metadata.exists():
+        raise ValueError("stock metadata missing; run the update command first")
+    stocks = pl.read_parquet(metadata).sort("symbol")
+    if not config.include_st:
+        stocks = stocks.filter(~pl.col("name").str.to_uppercase().str.contains(r"\*?ST"))
+    if config.limit is not None:
+        stocks = stocks.head(config.limit)
+    schema = {"symbol": pl.String, "name": pl.String}
+    for condition in config.conditions:
+        schema.update({f"{condition.cycle}_golden_cross_date": pl.String,
+                       f"{condition.cycle}_golden_cross_bars_ago": pl.Int64,
+                       f"{condition.cycle}_status": pl.String})
+    rows, selected, failures = [], [], []
+    for stock in stocks.to_dicts():
+        symbol = str(stock["symbol"])
+        try:
+            daily = cache.read(symbol)
+            if config.start is not None:
+                daily = daily.filter(pl.col("date") >= config.start)
+            if config.end is not None:
+                daily = daily.filter(pl.col("date") <= config.end)
+            if daily.is_empty():
+                raise ValueError("no cached daily bars in requested interval; run update first")
+            row = {"symbol": symbol, "name": str(stock["name"])}
+            matches = []
+            for condition in config.conditions:
+                bars = {"daily": lambda x: x, "weekly": to_weekly, "monthly": to_monthly}[condition.cycle](daily)
+                passed, columns = evaluate_cycle(macd(bars), condition, config.convergence_steps, config.upcoming_horizon)
+                row.update(columns)
+                matches.append(passed)
+            rows.append(row)
+            if all(matches):
+                selected.append(row)
+        except Exception as exc:
+            LOG.error("calculation failed for %s: %s", symbol, exc)
+            failures.append({"symbol": symbol, "error_type": type(exc).__name__, "error": str(exc)})
+    all_results = pl.DataFrame(rows, schema=schema).sort("symbol")
+    matched = pl.DataFrame(selected, schema=schema).sort("symbol")
+    failed = pl.DataFrame(failures, schema={"symbol": pl.String, "error_type": pl.String, "error": pl.String}).sort("symbol")
+    description = '; '.join(str(condition) for condition in config.conditions)
+    description += f'; convergence_steps={config.convergence_steps}; upcoming_horizon={config.upcoming_horizon}'
+    export_reports(all_results, matched, failed, config.results_dir, description)
+    LOG.info("calculated=%s matched=%s failures=%s", all_results.height, matched.height, failed.height)
+    return matched, failed
