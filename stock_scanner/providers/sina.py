@@ -53,7 +53,7 @@ class SinaProvider:
         prefix = "bj" if symbol.startswith(("4", "8", "92")) else "sh" if symbol.startswith("6") else "sz"
         response = session.get(zh_sina_a_stock_qfq_url.format(prefix + symbol), timeout=self.timeout)
         response.raise_for_status()
-        payload = json.loads(response.text.split("=", 1)[1].strip().rstrip(";"))
+        payload, _ = json.JSONDecoder().raw_decode(response.text.split("=", 1)[1].lstrip())
         rows = payload.get("data")
         if not isinstance(rows, list):
             raise ValueError("Sina adjustment factor list is missing")
