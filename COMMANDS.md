@@ -2,6 +2,22 @@
 
 当前命令使用两个独立 Python 包：`stock_updater` 负责数据获取和缓存，`stock_calculator` 负责离线计算与报表。共同依赖 `stock_scanner` 的缓存、指标和周期函数；在同一仓库安装即可。旧的 Python `run_scan` API 保留兼容，以下三个脚本使用新流程。
 
+## 脚本内修改筛选条件
+
+直接修改 `calculate-stock-data.sh` 或 `run-stock-scanner.sh` 顶部的 `FILTER_ARGS` 数组即可。参数旁附有中文说明：在行首加 `#` 停用，删除 `#` 启用，修改数字即可调整范围。两个脚本分别保存自己的配置。
+
+默认配置是：月线最近五根柱金叉或即将金叉，日线和周线只展示；连续收敛次数为 3，预计交叉柱数上限为 2。修改后直接运行即可：
+
+```bash
+./calculate-stock-data.sh
+# 或先更新再计算
+./run-stock-scanner.sh
+```
+
+例如，将 `--monthly-bars 0 4` 改成 `--monthly-bars 0 2`，就变成最近三根月柱；注释掉 `--monthly-upcoming`，就只接受已经发生的金叉。启用示例行 `--weekly-bars 0 4`，会额外要求周线最近五根柱金叉。
+
+命令行参数仍可附加。重复数值或范围参数以命令行为准；其他默认周期和开关继续生效。如需完全自行指定过滤条件，首个参数使用 `--no-script-filters`。下方显式参数示例都使用此开关，避免叠加脚本默认条件。Python 模块入口仍只使用命令行参数。
+
 ## 三个脚本
 
 ```bash
@@ -9,10 +25,10 @@
 ./update-stock-data.sh
 
 # 只计算：月线最近五根柱金叉，周线只展示
-./calculate-stock-data.sh --monthly-bars 0 4 --weekly
+./calculate-stock-data.sh --no-script-filters --monthly-bars 0 4 --weekly
 
 # 更新成功后计算：月线最近五根柱金叉或者即将金叉；同时要求周线最近五根柱金叉
-./run-stock-scanner.sh --monthly-bars 0 4 --monthly-upcoming --weekly-bars 0 4 --daily
+./run-stock-scanner.sh --no-script-filters --monthly-bars 0 4 --monthly-upcoming --weekly-bars 0 4 --daily
 ```
 
 三个脚本均支持 `--help` 和 `stop`。日志分别是 `logs/update.log`、`logs/calculate.log`、`logs/all.log`。组合脚本遇到数据更新失败会停止，并返回非零退出码。首次使用新入口需要运行更新，以建立股票名称元数据 `stocks.parquet`；原有逐股缓存会继续增量使用。
@@ -44,7 +60,7 @@
 
 同一周期的历史金叉与即将金叉取“或”，不同周期取“且”。同一周期同时指定柱数和日期范围时，要求同一次金叉同时落在两个范围内。范围搜索会检查历史所有金叉；输出列始终展示最近一次金叉，它可能比指定范围更新。
 
-仅提供 `--daily --weekly --monthly` 不算过滤条件，计算或组合命令会在开始前拒绝执行。数据更新命令不受此限制。原有硬编码金叉组合和三月涨幅条件不会自动应用到新流程。
+忽略脚本默认配置后，仅提供 `--daily --weekly --monthly` 不算过滤条件，计算或组合命令会在开始前拒绝执行。数据更新命令不受此限制。原有硬编码金叉组合和三月涨幅条件不会自动应用到新流程。
 
 ## 即将金叉
 
@@ -58,7 +74,7 @@
 `--convergence-steps 3` 调整连续收敛次数，`--upcoming-horizon 2` 调整预计交叉柱数上限。它们同时作用于所有选中的周期。少于所需柱数时不认定即将金叉。
 
 ```bash
-./calculate-stock-data.sh --daily-bars 0 10 --daily-upcoming \
+./calculate-stock-data.sh --no-script-filters --daily-bars 0 10 --daily-upcoming \
   --weekly --monthly --convergence-steps 3 --upcoming-horizon 2
 ```
 

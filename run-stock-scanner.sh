@@ -1,6 +1,39 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# ==================== 筛选配置：平时只修改这里 ====================
+# 下面每一行是一个选项；在行首加 # 可停用，去掉 # 可启用。
+# 日 daily / 周 weekly / 月 monthly，参数前缀可以互换。
+# --monthly                  只展示月线列，不参与筛选
+# --monthly-bars 0 4         最近五根月柱发生过金叉（0 当前柱，4 前四柱）
+# --monthly-dates 2026-01-01 2026-11-30  指定日期范围发生过金叉（含首尾）
+# --monthly-upcoming         包含即将金叉；单独启用时只筛即将金叉
+# --monthly-bullish          额外要求当前 DIF >= DEA
+# 同周期：范围金叉 或 即将金叉；不同周期：必须同时满足。
+# 至少保留一个 bars / dates / upcoming / bullish 条件，只有展示项不能执行。
+# 即将金叉默认连续收敛 3 次，按近期速度预计 2 根柱内交叉。
+# 当前配置：月线最近五柱金叉或即将金叉，日线和周线仅展示。
+# 本文件的配置独立生效；修改另一个执行脚本不会自动同步到这里。
+FILTER_ARGS=(
+    --daily
+    --weekly
+    --monthly-bars 0 4
+    --monthly-upcoming
+    # --weekly-bars 0 4
+    # --daily-dates 2026-01-01 2026-11-30
+    # --monthly-bullish
+    --convergence-steps 3
+    --upcoming-horizon 2
+)
+# 其他命令行参数会附加在配置后面；重复的数值或范围参数以命令行为准。
+# 如需完全忽略这里的默认条件，将 --no-script-filters 放在第一个参数：
+# ./run-stock-scanner.sh --no-script-filters --daily-bars 0 10 --monthly
+if [[ "${1:-}" == "--no-script-filters" ]]; then
+    FILTER_ARGS=()
+    shift
+fi
+# ==================== 筛选配置结束 ====================
+
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 PYTHON="${SCRIPT_DIR}/.venv/bin/python"
 PID_FILE="${SCRIPT_DIR}/logs/scanner.pid"
@@ -38,7 +71,7 @@ if [[ -f "${PID_FILE}" ]]; then
     fi
 fi
 
-"${PYTHON}" -m stock_scanner.scanner "$@" &
+"${PYTHON}" -m stock_scanner.scanner "${FILTER_ARGS[@]}" "$@" &
 SCANNER_PID=$!
 echo "${SCANNER_PID}" > "${PID_FILE}"
 
