@@ -1,3 +1,4 @@
 from stock_scanner.commands import main
 
-main("update")
+if __name__ == "__main__":
+    main("update")

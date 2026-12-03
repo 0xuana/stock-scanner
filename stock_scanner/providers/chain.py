@@ -15,6 +15,12 @@ class SourceChain:
         self.universe = universe
         self.retry_primary = retry_primary
 
+    def enable_parallel_factors(self, workers: int) -> None:
+        for _, provider in self.sources:
+            configure = getattr(provider, "enable_parallel_factors", None)
+            if configure is not None:
+                configure(workers)
+
     def stock_list(self) -> pl.DataFrame:
         # Universe metadata uses a different endpoint from daily-price sources.
         return self.universe.stock_list()

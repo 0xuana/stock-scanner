@@ -44,6 +44,10 @@ def update_data(config: UpdateConfig, provider: MarketDataProvider | None = None
     end = config.end or default_end_date(now)
     provider = provider or build_provider(config.data_source, timeout=config.timeout,
                                          retries=config.retries, requests_per_second=config.rate)
+    if config.adjust == "qfq":
+        configure = getattr(provider, "enable_parallel_factors", None)
+        if configure is not None:
+            configure(config.workers)
     stocks = provider.stock_list().select("symbol", "name")
     cache = ParquetCache(config.data_dir)
     adjusted_cache = ParquetCache(config.data_dir / "qfq") if config.adjust == "qfq" else None

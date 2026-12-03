@@ -4,12 +4,52 @@ from __future__ import annotations
 from datetime import date
 import logging
 import threading
+from concurrent.futures import ProcessPoolExecutor
+import multiprocessing
 
 import polars as pl
 
 from .base import DAILY_SCHEMA, RateLimiter
 
 LOG = logging.getLogger(__name__)
+
+
+def _query_factor_rows(code: str, end: str):
+    import baostock as bs
+    result = bs.query_adjust_factor(code, start_date="1990-01-01", end_date=end)
+    rows = []
+    while result.error_code == "0" and result.next():
+        rows.append(result.get_row_data())
+    if result.error_code != "0":
+        raise RuntimeError(f"BaoStock adjustment: {result.error_code} {result.error_msg}")
+    return rows, result.fields
+
+
+def _close_factor_connection() -> None:
+    import contextlib
+    import io
+    import baostock as bs
+    import baostock.common.context as context
+    with contextlib.redirect_stdout(io.StringIO()):
+        try:
+            bs.logout()
+        finally:
+            context.default_socket.close()
+
+
+def _open_factor_connection(timeout: float) -> None:
+    import contextlib
+    import io
+    import baostock as bs
+    import baostock.common.context as context
+    from multiprocessing.util import Finalize
+    with contextlib.redirect_stdout(io.StringIO()):
+        result = bs.login()
+    if result.error_code != "0":
+        raise RuntimeError(f"BaoStock factor login: {result.error_code} {result.error_msg}")
+    context.default_socket.settimeout(timeout)
+    Finalize(None, _close_factor_connection, exitpriority=10)
+
 
 
 class BaoStockProvider:
@@ -22,6 +62,8 @@ class BaoStockProvider:
         self._lock = threading.Lock()
         self._connected = False
         self._rate = RateLimiter(requests_per_second)
+        self._factor_workers = 1
+        self._factor_pool: ProcessPoolExecutor | None = None
 
     def stock_list(self) -> pl.DataFrame:
         from .akshare import AkShareProvider
@@ -65,23 +107,30 @@ class BaoStockProvider:
         from ..adjustment import apply_qfq
         if not self.supports(symbol):
             raise ValueError("BaoStock does not support Beijing stocks")
-        with self._lock:
-            if not self._connected:
-                result = self.bs.login()
-                if result.error_code != "0":
-                    raise RuntimeError(f"BaoStock login: {result.error_code} {result.error_msg}")
-                import baostock.common.context as context
-                context.default_socket.settimeout(self.timeout)
-                self._connected = True
+        code = ("sh." if symbol.startswith("6") else "sz.") + symbol
+        if self._factor_workers > 1:
+            with self._lock:
+                if self._factor_pool is None:
+                    self._factor_pool = ProcessPoolExecutor(
+                        max_workers=self._factor_workers,
+                        mp_context=multiprocessing.get_context("spawn"),
+                        initializer=_open_factor_connection,
+                        initargs=(self.timeout,),
+                    )
+                pool = self._factor_pool
             self._rate.wait()
-            code = ("sh." if symbol.startswith("6") else "sz.") + symbol
-            result = self.bs.query_adjust_factor(code, start_date="1990-01-01", end_date=end.isoformat())
-            rows = []
-            while result.error_code == "0" and result.next():
-                rows.append(result.get_row_data())
-            if result.error_code != "0":
-                raise RuntimeError(f"BaoStock adjustment: {result.error_code} {result.error_msg}")
-            fields = result.fields
+            rows, fields = pool.submit(_query_factor_rows, code, end.isoformat()).result()
+        else:
+            with self._lock:
+                if not self._connected:
+                    result = self.bs.login()
+                    if result.error_code != "0":
+                        raise RuntimeError(f"BaoStock login: {result.error_code} {result.error_msg}")
+                    import baostock.common.context as context
+                    context.default_socket.settimeout(self.timeout)
+                    self._connected = True
+                self._rate.wait()
+                rows, fields = _query_factor_rows(code, end.isoformat())
         # Cumulative backward factors start at one before the first corporate action.
         factors = pl.DataFrame({"date": [date(1900, 1, 1)], "factor": [1.0]})
         if rows:
@@ -91,6 +140,9 @@ class BaoStockProvider:
             )
             factors = pl.concat([factors, events]).unique("date", keep="last").sort("date")
         return apply_qfq(raw, factors, end).filter(pl.col("date") >= start)
+
+    def enable_parallel_factors(self, workers: int) -> None:
+        self._factor_workers = max(1, min(workers, 8))
 
     def supports(self, symbol: str) -> bool:
         return not symbol.startswith(("4", "8", "92"))
@@ -107,6 +159,9 @@ class BaoStockProvider:
 
     def close(self) -> None:
         """Release the process-global BaoStock socket after the update completes."""
+        if self._factor_pool is not None:
+            self._factor_pool.shutdown(wait=True)
+            self._factor_pool = None
         with self._lock:
             if self._connected:
                 import baostock.common.context as context
