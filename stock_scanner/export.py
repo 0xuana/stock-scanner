@@ -205,7 +205,7 @@ def export_latest_results(
 ) -> Path:
     """Export the stable latest files and one timestamped CSV archive."""
     export_parquet(frame, directory / "latest.parquet")
-    # export_csv(frame, directory / "latest.csv")
+    export_csv(frame, directory / "latest.csv")
     timestamp = (generated_at or datetime.now()).strftime("%Y%m%d-%H%M%S")
     return export_csv(frame, directory / f"latest_{timestamp}.csv")
 
@@ -224,5 +224,5 @@ def export_scan_outputs(
         export_cross_reports(all_results, directory) if all_results.height else {}
     )
     export_parquet(matched, directory / "matched.parquet")
-    # export_csv(matched, directory / "matched.csv")
+    export_csv(matched, directory / "matched.csv")
     return ExportSummary(archived_csv=archived_csv, cross_groups=cross_groups)
