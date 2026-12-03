@@ -1,4 +1,4 @@
-"""BaoStock daily bars, with Sina for the unsupported Beijing market."""
+"""Single-attempt BaoStock daily data for Shanghai and Shenzhen."""
 from __future__ import annotations
 
 from datetime import date
@@ -6,7 +6,6 @@ import logging
 import threading
 
 import polars as pl
-import requests
 
 from .base import DAILY_SCHEMA, RateLimiter
 
@@ -23,39 +22,10 @@ class BaoStockProvider:
         self._lock = threading.Lock()
         self._connected = False
         self._rate = RateLimiter(requests_per_second)
-        self._sina_rate = RateLimiter(1)
-        self._local = threading.local()
 
     def stock_list(self) -> pl.DataFrame:
         from .akshare import AkShareProvider
         return AkShareProvider(timeout=self.timeout, retries=self.attempts).stock_list()
-
-    def _sina_bars(self, symbol: str, start: date, end: date) -> pl.DataFrame:
-        # Reuse AKShare's published decoder, without its unnecessary share-capital request.
-        from akshare.stock.stock_zh_a_sina import hk_js_decode, zh_sina_a_stock_hist_url
-        from py_mini_racer import py_mini_racer
-        self._sina_rate.wait()
-        session = getattr(self._local, "session", None)
-        if session is None:
-            session = requests.Session()
-            session.trust_env = False
-            self._local.session = session
-        response = session.get(zh_sina_a_stock_hist_url.format("bj" + symbol), timeout=self.timeout)
-        response.raise_for_status()
-        encoded = response.text.split("=", 1)[1].split(";", 1)[0].replace('"', '')
-        decoder = py_mini_racer.MiniRacer()
-        decoder.eval(hk_js_decode)
-        rows = decoder.call("d", encoded)
-        if not rows:
-            return pl.DataFrame(schema=DAILY_SCHEMA)
-        frame = pl.DataFrame(rows)
-        return frame.select(
-            pl.lit(symbol).alias("symbol"),
-            pl.col("date").cast(pl.String).str.slice(0, 10).str.to_date(),
-            *(pl.col(key).cast(pl.Float64) for key in ("open", "high", "low", "close")),
-            (pl.col("volume").cast(pl.Float64) / 100).alias("volume"),
-            pl.col("amount").cast(pl.Float64),
-        ).filter(pl.col("date").is_between(start, end)).sort("date")
 
     def _bao_bars(self, symbol: str, start: date, end: date) -> pl.DataFrame:
         # BaoStock uses a process-global socket. Keep login/query/pagination together.
@@ -91,19 +61,18 @@ class BaoStockProvider:
             pl.col("amount").cast(pl.Float64, strict=False),
         ).drop_nulls(["date", "close"]).sort("date")
 
+    def supports(self, symbol: str) -> bool:
+        return not symbol.startswith(("4", "8", "92"))
+
     def daily_bars(self, symbol: str, start: date, end: date) -> pl.DataFrame:
-        for attempt in range(self.attempts):
-            try:
-                if symbol.startswith(("4", "8", "92")):
-                    return self._sina_bars(symbol, start, end)
-                return self._bao_bars(symbol, start, end)
-            except Exception:
-                with self._lock:
-                    self._connected = False
-                if attempt + 1 == self.attempts:
-                    raise
-                LOG.warning("daily data failed for %s; retrying once", symbol)
-        raise AssertionError("unreachable")
+        if not self.supports(symbol):
+            raise ValueError("BaoStock does not support Beijing stocks")
+        try:
+            return self._bao_bars(symbol, start, end)
+        except Exception:
+            with self._lock:
+                self._connected = False
+            raise
 
     def close(self) -> None:
         """Release the process-global BaoStock socket after the update completes."""

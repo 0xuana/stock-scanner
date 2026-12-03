@@ -105,6 +105,9 @@ class TencentProvider:
             return pl.DataFrame(schema=DAILY_SCHEMA)
         return pl.DataFrame(rows).select(pl.col("symbol").cast(pl.String), pl.col("date").str.to_date(), *(pl.col(column).cast(pl.Float64, strict=False) for column in DAILY_SCHEMA if column not in ("symbol", "date"))).unique(["symbol", "date"], keep="last").sort("date")
 
+    def supports(self, symbol: str) -> bool:
+        return self._market_prefix(symbol) != "bj"
+
     def daily_bars(self, symbol: str, start: date, end: date) -> pl.DataFrame:
         try:
             return self._tencent_daily_bars(symbol, start, end)

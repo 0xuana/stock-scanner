@@ -29,9 +29,8 @@ def parse_args(mode: str = "all", argv: list[str] | None = None) -> argparse.Nam
         parser.add_argument("--latest-only", action="store_true", help="update existing caches forward without backfilling before their first bar")
         parser.add_argument("--workers", type=int, default=24)
         parser.add_argument("--timeout", type=float, default=20)
-        parser.add_argument("--retries", type=int, choices=(1, 2), default=2, help="total fetch attempts: 2 means one initial attempt and one retry")
         parser.add_argument("--rate", type=float, default=12)
-        parser.add_argument("--data-source", choices=("auto", "tencent", "akshare", "baostock"), default="auto")
+        parser.add_argument("--data-source", choices=("auto", "tencent", "akshare", "baostock", "sina"), default="auto")
     if mode != "update":
         for cycle in ("daily", "weekly", "monthly"):
             parser.add_argument(f"--{cycle}", action="store_true", help="show cycle columns without filtering")
@@ -48,8 +47,8 @@ def parse_args(mode: str = "all", argv: list[str] | None = None) -> argparse.Nam
         if args.limit is not None and args.limit <= 0:
             raise ValueError("--limit must be positive")
         if mode != "calculate":
-            if args.workers <= 0 or args.retries < 0 or any(not math.isfinite(v) or v <= 0 for v in (args.rate, args.timeout)):
-                raise ValueError("workers, rate and timeout must be positive; retries must be nonnegative")
+            if args.workers <= 0 or any(not math.isfinite(v) or v <= 0 for v in (args.rate, args.timeout)):
+                raise ValueError("workers, rate and timeout must be positive")
         if mode != "update":
             if args.convergence_steps < 1 or not math.isfinite(args.upcoming_horizon) or args.upcoming_horizon <= 0:
                 raise ValueError("convergence steps and upcoming horizon must be positive and finite")
@@ -81,7 +80,7 @@ def main(mode: str = "all") -> None:
             from stock_updater import UpdateConfig, update_data
             failed = update_data(UpdateConfig(data_dir=args.data_dir, results_dir=args.results_dir,
                 start=args.start, end=args.end, workers=args.workers, timeout=args.timeout,
-                retries=args.retries, rate=args.rate, data_source=args.data_source,
+                rate=args.rate, data_source=args.data_source,
                 include_st=args.include_st, limit=args.limit, latest_only=args.latest_only))
             if failed.height:
                 skipped_symbols = tuple(failed.get_column("symbol").to_list())
