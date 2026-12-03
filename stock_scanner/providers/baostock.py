@@ -12,15 +12,33 @@ import polars as pl
 from .base import DAILY_SCHEMA, RateLimiter
 
 LOG = logging.getLogger(__name__)
+_WORKER_TIMEOUT: float | None = None
+_WORKER_CONNECTED = False
 
 
 def _query_factor_rows(code: str, end: str):
     import baostock as bs
+    global _WORKER_CONNECTED
+    if _WORKER_TIMEOUT is not None and not _WORKER_CONNECTED:
+        import contextlib
+        import io
+        import baostock.common.context as context
+        with contextlib.redirect_stdout(io.StringIO()):
+            login = bs.login()
+        if login.error_code != "0":
+            context.default_socket.close()
+            raise RuntimeError(f"BaoStock factor login: {login.error_code} {login.error_msg}")
+        context.default_socket.settimeout(_WORKER_TIMEOUT)
+        _WORKER_CONNECTED = True
     result = bs.query_adjust_factor(code, start_date="1990-01-01", end_date=end)
     rows = []
     while result.error_code == "0" and result.next():
         rows.append(result.get_row_data())
     if result.error_code != "0":
+        if _WORKER_TIMEOUT is not None:
+            _WORKER_CONNECTED = False
+            import baostock.common.context as context
+            context.default_socket.close()
         raise RuntimeError(f"BaoStock adjustment: {result.error_code} {result.error_msg}")
     return rows, result.fields
 
@@ -30,26 +48,24 @@ def _close_factor_connection() -> None:
     import io
     import baostock as bs
     import baostock.common.context as context
+    if not hasattr(context, "default_socket"):
+        return
     with contextlib.redirect_stdout(io.StringIO()):
         try:
-            bs.logout()
+            if _WORKER_CONNECTED:
+                bs.logout()
         finally:
             context.default_socket.close()
 
 
 def _open_factor_connection(timeout: float) -> None:
-    import contextlib
-    import io
-    import baostock as bs
-    import baostock.common.context as context
+    # Do not perform network login in an initializer: failure would break the whole pool.
+    import socket
     from multiprocessing.util import Finalize
-    with contextlib.redirect_stdout(io.StringIO()):
-        result = bs.login()
-    if result.error_code != "0":
-        raise RuntimeError(f"BaoStock factor login: {result.error_code} {result.error_msg}")
-    context.default_socket.settimeout(timeout)
+    global _WORKER_TIMEOUT
+    _WORKER_TIMEOUT = timeout
+    socket.setdefaulttimeout(timeout)
     Finalize(None, _close_factor_connection, exitpriority=10)
-
 
 
 class BaoStockProvider:
@@ -142,7 +158,7 @@ class BaoStockProvider:
         return apply_qfq(raw, factors, end).filter(pl.col("date") >= start)
 
     def enable_parallel_factors(self, workers: int) -> None:
-        self._factor_workers = max(1, min(workers, 8))
+        self._factor_workers = max(1, min(workers, 4))
 
     def supports(self, symbol: str) -> bool:
         return not symbol.startswith(("4", "8", "92"))
