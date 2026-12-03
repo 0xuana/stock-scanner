@@ -50,8 +50,14 @@ class AkShareProvider:
         return frame.select(pl.col("symbol").cast(pl.String).str.zfill(6), pl.col("name").cast(pl.String)).unique("symbol", keep="last").sort("symbol")
 
     def daily_bars(self, symbol: str, start: date, end: date) -> pl.DataFrame:
+        return self._daily_bars(symbol, start, end, adjust="")
+
+    def qfq_bars(self, symbol: str, raw: pl.DataFrame, start: date, end: date) -> pl.DataFrame:
+        return self._daily_bars(symbol, start, end, adjust="qfq")
+
+    def _daily_bars(self, symbol: str, start: date, end: date, *, adjust: str) -> pl.DataFrame:
         def fetch() -> Any:
-            return self.ak.stock_zh_a_hist(symbol=symbol, period="daily", start_date=start.strftime("%Y%m%d"), end_date=end.strftime("%Y%m%d"), adjust="", timeout=self.timeout)
+            return self.ak.stock_zh_a_hist(symbol=symbol, period="daily", start_date=start.strftime("%Y%m%d"), end_date=end.strftime("%Y%m%d"), adjust=adjust, timeout=self.timeout)
         pdf = self._retry(fetch, f"fetch daily bars for {symbol}")
         if pdf.empty:
             return pl.DataFrame(schema=DAILY_SCHEMA)

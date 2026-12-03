@@ -20,6 +20,12 @@ class SourceChain:
         return self.universe.stock_list()
 
     def daily_bars(self, symbol: str, start: date, end: date) -> pl.DataFrame:
+        return self._fetch(symbol, start, end, lambda provider: provider.daily_bars(symbol, start, end))
+
+    def qfq_bars(self, symbol: str, raw: pl.DataFrame, start: date, end: date) -> pl.DataFrame:
+        return self._fetch(symbol, start, end, lambda provider: provider.qfq_bars(symbol, raw, start, end))
+
+    def _fetch(self, symbol: str, start: date, end: date, fetch) -> pl.DataFrame:
         plan = self.sources + (self.sources[:1] if self.retry_primary else [])
         errors = []
         empty_response = False
@@ -28,7 +34,7 @@ class SourceChain:
             if not supports(symbol):
                 continue
             try:
-                frame = provider.daily_bars(symbol, start, end)
+                frame = fetch(provider)
                 frame = frame.filter(pl.col("date").is_between(start, end)).sort("date")
                 if frame.is_empty():
                     empty_response = True

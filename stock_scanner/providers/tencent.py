@@ -64,8 +64,8 @@ class TencentProvider:
         with self._host_lock:
             self._down_until[host] = time.monotonic() + 30.0
 
-    def _fetch_window(self, market_symbol: str, start: date, end: date) -> list[list[Any]]:
-        parameter = f"{market_symbol},day,{start.isoformat()},{end.isoformat()},640,"
+    def _fetch_window(self, market_symbol: str, start: date, end: date, adjust: str = "") -> list[list[Any]]:
+        parameter = f"{market_symbol},day,{start.isoformat()},{end.isoformat()},640,{adjust}"
         errors: list[str] = []
         # Reserve the second attempt for the fallback provider when available.
         host_attempts = 1 if self.fallback is not None else self.retries
@@ -79,7 +79,7 @@ class TencentProvider:
                 node = data.get(market_symbol) if isinstance(data, dict) else None
                 if not isinstance(node, dict):
                     raise RuntimeError("empty or malformed response")
-                items = node.get("day")
+                items = node.get("qfqday" if adjust == "qfq" else "day")
                 if not isinstance(items, list):
                     raise RuntimeError("daily K-line list is missing")
                 return items
@@ -88,7 +88,7 @@ class TencentProvider:
                 self._cool_down(host)
         raise RuntimeError("all Tencent K-line hosts failed: " + "; ".join(errors))
 
-    def _tencent_daily_bars(self, symbol: str, start: date, end: date) -> pl.DataFrame:
+    def _tencent_daily_bars(self, symbol: str, start: date, end: date, adjust: str = "") -> pl.DataFrame:
         prefix = self._market_prefix(symbol)
         if prefix == "bj":
             raise ValueError("Tencent historical K-lines do not support BSE")
@@ -96,7 +96,9 @@ class TencentProvider:
         cursor = start
         while cursor <= end:
             stop = min(cursor + timedelta(days=699), end)
-            for item in self._fetch_window(prefix + symbol, cursor, stop):
+            items = (self._fetch_window(prefix + symbol, cursor, stop, adjust)
+                     if adjust else self._fetch_window(prefix + symbol, cursor, stop))
+            for item in items:
                 if len(item) < 6:
                     raise RuntimeError(f"Tencent returned a short K-line row: {item!r}")
                 rows.append({"symbol": symbol, "date": item[0], "open": item[1], "high": item[3], "low": item[4], "close": item[2], "volume": item[5], "amount": None})
@@ -104,6 +106,9 @@ class TencentProvider:
         if not rows:
             return pl.DataFrame(schema=DAILY_SCHEMA)
         return pl.DataFrame(rows).select(pl.col("symbol").cast(pl.String), pl.col("date").str.to_date(), *(pl.col(column).cast(pl.Float64, strict=False) for column in DAILY_SCHEMA if column not in ("symbol", "date"))).unique(["symbol", "date"], keep="last").sort("date")
+
+    def qfq_bars(self, symbol: str, raw: pl.DataFrame, start: date, end: date) -> pl.DataFrame:
+        return self._tencent_daily_bars(symbol, start, end, adjust="qfq")
 
     def supports(self, symbol: str) -> bool:
         return self._market_prefix(symbol) != "bj"
