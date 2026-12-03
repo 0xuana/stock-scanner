@@ -43,13 +43,18 @@ from stock_scanner.export import (
 
 def test_latest_exports_keep_stable_names_and_timestamped_archive(tmp_path) -> None:
     frame = pl.DataFrame({"symbol": ["000001"], "name": ["平安银行"]})
-    archived = export_latest_results(
+    first_archive = export_latest_results(
+        frame, tmp_path, datetime(2026, 9, 23, 14, 5, 6)
+    )
+    second_archive = export_latest_results(
         frame, tmp_path, datetime(2026, 9, 23, 14, 5, 6)
     )
     assert (tmp_path / "latest.csv").exists()
     assert (tmp_path / "latest.parquet").exists()
-    assert archived == tmp_path / "latest_20260923-140506.csv"
-    assert archived.exists()
+    assert first_archive == tmp_path / "latest_20260923-140506.csv"
+    assert second_archive == tmp_path / "latest_20260923-140506-02.csv"
+    assert first_archive.exists()
+    assert second_archive.exists()
 
 
 def test_html_export_has_ordered_chinese_headers_and_eastmoney_links(tmp_path) -> None:
@@ -73,7 +78,7 @@ def test_html_export_has_ordered_chinese_headers_and_eastmoney_links(tmp_path) -
         frame,
         output,
         resolved_urls.__getitem__,
-        generated_on=date(2026, 9, 23),
+        generated_at=datetime(2026, 9, 23, 14, 5, 6),
     )
 
     document = output.read_text(encoding="utf-8")
@@ -91,6 +96,7 @@ def test_html_export_has_ordered_chinese_headers_and_eastmoney_links(tmp_path) -
     assert "addEventListener('click'" in document
     assert "月线金叉与周线近期金叉报表（2026-09-23）" in document
     assert "月线金叉与周线近 5 周金叉（2026-09-23）" in document
+    assert "报告生成时间：2026-09-23 14:05:06" in document
 
 
 def test_eastmoney_unified_url_uses_stock_market_prefix() -> None:
@@ -131,7 +137,7 @@ def test_eastmoney_chart_url_falls_back_to_unified_url(monkeypatch) -> None:
     )
 
 
-def test_monthly_weekly_report_filename_contains_generation_date(
+def test_monthly_weekly_report_filename_contains_generation_time_and_sequence(
     tmp_path, monkeypatch
 ) -> None:
     frame = pl.DataFrame(
@@ -161,11 +167,18 @@ def test_monthly_weekly_report_filename_contains_generation_date(
         lambda secid: f"https://example.test/{secid}#fullScreenChart",
     )
 
-    export_cross_reports(frame, tmp_path, generated_on=date(2026, 9, 23))
+    generated_at = datetime(2026, 9, 23, 14, 5, 6)
+    export_cross_reports(frame, tmp_path, generated_at=generated_at)
+    export_cross_reports(frame, tmp_path, generated_at=generated_at)
 
-    output = tmp_path / "monthly_golden_weekly_cross_0_4_20260923.html"
+    output = tmp_path / "html/monthly_golden_weekly_cross_0_4_20260923-140506.html"
+    sequenced_output = (
+        tmp_path / "html/monthly_golden_weekly_cross_0_4_20260923-140506-02.html"
+    )
     document = output.read_text(encoding="utf-8")
     assert output.exists()
+    assert sequenced_output.exists()
+    assert "报告生成时间：2026-09-23 14:05:06" in document
     assert "0.2222" in document
     assert "0.1111" in document
     assert "0.222222" not in document

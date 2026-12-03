@@ -6,7 +6,7 @@ import html
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import datetime
 from pathlib import Path
 
 import polars as pl
@@ -48,6 +48,19 @@ class ExportSummary:
     cross_groups: dict[str, pl.DataFrame]
 
 
+def _sequenced_archive_path(
+    directory: Path, stem: str, suffix: str, generated_at: datetime
+) -> Path:
+    """Return a timestamped path without replacing an existing archive."""
+    timestamp = generated_at.strftime("%Y%m%d-%H%M%S")
+    candidate = directory / f"{stem}_{timestamp}{suffix}"
+    sequence = 2
+    while candidate.exists():
+        candidate = directory / f"{stem}_{timestamp}-{sequence:02d}{suffix}"
+        sequence += 1
+    return candidate
+
+
 def export_csv(frame: pl.DataFrame, path: Path) -> Path:
     """Export one DataFrame as CSV, creating its directory when needed."""
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -85,12 +98,13 @@ def export_html(
     frame: pl.DataFrame,
     path: Path,
     quote_url_resolver: Callable[[str], str] | None = None,
-    generated_on: date | None = None,
+    generated_at: datetime | None = None,
 ) -> Path:
     """Export a dependency-free Chinese table that sorts by any column."""
     path.parent.mkdir(parents=True, exist_ok=True)
     resolve_quote_url = quote_url_resolver or get_eastmoney_chart_url
-    report_date = generated_on or date.today()
+    report_time = generated_at or datetime.now()
+    report_date = report_time.date()
     headers = "".join(
         f'<th scope="col" data-column="{index}">{html.escape(MONTHLY_WEEKLY_REPORT_COLUMNS.get(column, column))}</th>'
         for index, column in enumerate(frame.columns)
@@ -137,6 +151,7 @@ def export_html(
 </head>
 <body>
   <h1>月线金叉与周线近 5 周金叉（{report_date:%Y-%m-%d}）</h1>
+  <p>报告生成时间：{report_time:%Y-%m-%d %H:%M:%S}</p>
   <p>共 {frame.height} 只股票；点击任意列名排序。</p>
   <div class="table-wrap">
     <table id="report"><thead><tr>{headers}</tr></thead><tbody>{"".join(body_rows)}</tbody></table>
@@ -174,9 +189,9 @@ def export_html(
 def export_cross_reports(
     frame: pl.DataFrame,
     directory: Path,
-    generated_on: date | None = None,
+    generated_at: datetime | None = None,
 ) -> dict[str, pl.DataFrame]:
-    """Export all golden-cross CSV reports and the dated HTML report."""
+    """Export all golden-cross CSV reports and a timestamped HTML archive."""
     groups = filter_cross_combinations(frame)
     report_columns = ["symbol", "name", *CROSS_COLUMNS]
     combined: list[pl.DataFrame] = []
@@ -189,11 +204,17 @@ def export_cross_reports(
         combined.append(report)
     export_csv(any_golden_cross_report(frame), directory / "golden_cross_any.csv")
     if "weekly_golden_cross_bars_ago" in frame.columns:
-        report_date = generated_on or date.today()
+        report_time = generated_at or datetime.now()
+        report_path = _sequenced_archive_path(
+            directory / "html",
+            "monthly_golden_weekly_cross_0_4",
+            ".html",
+            report_time,
+        )
         export_html(
             monthly_weekly_recent_cross_report(frame),
-            directory / f"html/monthly_golden_weekly_cross_0_4_{report_date:%Y%m%d}.html",
-            generated_on=report_date,
+            report_path,
+            generated_at=report_time,
         )
     return groups
 
@@ -206,8 +227,11 @@ def export_latest_results(
     """Export the stable latest files and one timestamped CSV archive."""
     export_parquet(frame, directory / "latest.parquet")
     export_csv(frame, directory / "latest.csv")
-    timestamp = (generated_at or datetime.now()).strftime("%Y%m%d-%H%M%S")
-    return export_csv(frame, directory / f"latest_{timestamp}.csv")
+    report_time = generated_at or datetime.now()
+    archive_path = _sequenced_archive_path(
+        directory, "latest", ".csv", report_time
+    )
+    return export_csv(frame, archive_path)
 
 
 def export_scan_outputs(
@@ -221,7 +245,9 @@ def export_scan_outputs(
     archived_csv = export_latest_results(all_results, directory, generated_at)
     export_csv(failed_results, directory / "failures.csv")
     cross_groups = (
-        export_cross_reports(all_results, directory) if all_results.height else {}
+        export_cross_reports(all_results, directory, generated_at)
+        if all_results.height
+        else {}
     )
     export_parquet(matched, directory / "matched.parquet")
     export_csv(matched, directory / "matched.csv")

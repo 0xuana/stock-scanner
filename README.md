@@ -138,7 +138,7 @@ results/golden_cross_weekly_monthly_45d_only.csv
 
 `golden_cross_any.csv` 包含在日线、周线、月线或 45D 任一周期出现最新金叉的股票。列为 `symbol`、`name`、`daily`、`weekly`、`monthly`、`45d`；金叉写 `TRUE`，非金叉留空。
 
-`monthly_golden_weekly_cross_0_4_YYYYMMDD.html` 包含“最新月线柱金叉，周线最近 5 根柱内发生过金叉，且最新价较近三个自然月最低价的涨幅不超过 40%”的股票。文件名、浏览器标题和页面主标题都会显示生成当天的日期。点击任意中文列名可在升序和降序之间切换；点击股票名称会在新标签页打开对应的东方财富全屏行情图。生成报表时，扫描器会请求 `https://quote.eastmoney.com/unify/r/{market}.{code}`，跟随 302 后在最终地址追加 `#fullScreenChart`；单只股票解析失败时回退到统一入口，不会中断报表。“周线金叉距今周数”为 0～4，0 表示当前周柱，4 表示前四根周柱。
+`monthly_golden_weekly_cross_0_4_YYYYMMDD-HHMMSS.html` 包含“最新月线柱金叉，周线最近 5 根柱内发生过金叉，且最新价较近三个自然月最低价的涨幅不超过 40%”的股票。文件名包含生成时间，如果同一秒内重复生成则追加 `-02`、`-03` 等顺序号；HTML 页面内也会显示完整的报告生成时间。点击任意中文列名可在升序和降序之间切换；点击股票名称会在新标签页打开对应的东方财富全屏行情图。生成报表时，扫描器会请求 `https://quote.eastmoney.com/unify/r/{market}.{code}`，跟随 302 后在最终地址追加 `#fullScreenChart`；单只股票解析失败时回退到统一入口，不会中断报表。“周线金叉距今周数”为 0～4，0 表示当前周柱，4 表示前四根周柱。
 
 近三月价格条件为：
 
@@ -190,7 +190,7 @@ Shell 脚本会自动切换项目目录，cron 无需额外执行 `cd`。法定�
 
 ```text
 results/golden_cross_any.csv
-results/monthly_golden_weekly_cross_0_4_YYYYMMDD.html
+results/html/monthly_golden_weekly_cross_0_4_YYYYMMDD-HHMMSS.html
 results/latest.csv
 results/latest_YYYYMMDD-HHMMSS.csv
 results/failures.csv
