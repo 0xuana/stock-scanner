@@ -54,10 +54,9 @@ class ParquetCache:
                 additions.append(
                     provider.daily_bars(symbol, initial_start, first_date - timedelta(days=1))
                 )
-            if refresh and last_date < end:
-                additions.append(
-                    provider.daily_bars(symbol, last_date + timedelta(days=1), end)
-                )
+            if refresh and last_date <= end:
+                # Replace the last bar as well: an earlier run may have cached it intraday.
+                additions.append(provider.daily_bars(symbol, last_date, end))
 
         fresh_frames = [frame for frame in additions if not frame.is_empty()]
         if not fresh_frames:

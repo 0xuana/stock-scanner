@@ -25,16 +25,16 @@ class FakeProvider:
         )
 
 
-def test_cache_updates_from_day_after_latest_bar(tmp_path) -> None:
+def test_cache_refreshes_from_latest_bar(tmp_path) -> None:
     cache = ParquetCache(tmp_path)
     provider = FakeProvider()
     cache.update(provider, "000001", initial_start=date(2024, 1, 1), end=date(2024, 1, 2))
     result = cache.update(provider, "000001", initial_start=date(2024, 1, 1), end=date(2024, 1, 2))
     assert provider.calls == [
         (date(2024, 1, 1), date(2024, 1, 2)),
-        (date(2024, 1, 2), date(2024, 1, 2)),
+        (date(2024, 1, 1), date(2024, 1, 2)),
     ]
-    assert result.height == 2
+    assert result.height == 1
 
 
 def test_cache_backfills_when_requested_start_moves_earlier(tmp_path) -> None:
@@ -45,6 +45,7 @@ def test_cache_backfills_when_requested_start_moves_earlier(tmp_path) -> None:
     assert provider.calls == [
         (date(2024, 1, 2), date(2024, 1, 2)),
         (date(2024, 1, 1), date(2024, 1, 1)),
+        (date(2024, 1, 2), date(2024, 1, 2)),
     ]
     assert result.get_column("date").to_list() == [date(2024, 1, 1), date(2024, 1, 2)]
 

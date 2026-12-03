@@ -11,7 +11,7 @@ def test_next_refresh_after_friday_close_is_monday_close() -> None:
     assert next_refresh_time(now) == datetime(2026, 9, 28, 15, 10, tzinfo=SHANGHAI)
 
 
-def test_saved_check_skips_requests_until_next_close(tmp_path) -> None:
+def test_new_requested_end_refreshes_before_next_close(tmp_path) -> None:
     path = tmp_path / "results" / "data_refresh.parquet"
     friday_evening = datetime(2026, 9, 25, 18, 0, tzinfo=SHANGHAI)
     state = RefreshState(path)
@@ -21,7 +21,7 @@ def test_saved_check_skips_requests_until_next_close(tmp_path) -> None:
     state.write()
     restored = RefreshState(path)
 
-    assert not restored.should_refresh(
+    assert restored.should_refresh(
         "000001",
         date(2026, 9, 28),
         datetime(2026, 9, 28, 9, 20, tzinfo=SHANGHAI),

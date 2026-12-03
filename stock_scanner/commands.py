@@ -26,7 +26,8 @@ def parse_args(mode: str = "all", argv: list[str] | None = None) -> argparse.Nam
     parser.add_argument("--limit", type=int)
     parser.add_argument("--log-file", type=Path, default=Path(f"logs/{mode}.log"))
     if mode != "calculate":
-        parser.add_argument("--latest-only", action="store_true", help="update existing caches forward without backfilling before their first bar")
+        parser.add_argument("--latest-only", action="store_true", default=True, help="update existing caches forward without backfilling before their first bar")
+        parser.add_argument("--backfill-history", action="store_false", dest="latest_only", help="also fetch missing history before the first cached bar")
         parser.add_argument("--workers", type=int, default=24)
         parser.add_argument("--timeout", type=float, default=20)
         parser.add_argument("--rate", type=float, default=12)

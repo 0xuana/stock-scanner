@@ -29,7 +29,7 @@ class UpdateConfig:
     data_source: str = "auto"
     include_st: bool = False
     limit: int | None = None
-    latest_only: bool = False
+    latest_only: bool = True
 
 
 def update_data(config: UpdateConfig, provider: MarketDataProvider | None = None) -> pl.DataFrame:
@@ -41,6 +41,7 @@ def update_data(config: UpdateConfig, provider: MarketDataProvider | None = None
                                          retries=config.retries, requests_per_second=config.rate)
     stocks = provider.stock_list().select("symbol", "name")
     cache = ParquetCache(config.data_dir)
+    LOG.info("daily data is persisted as per-stock Parquet in the configured data directory")
     # Keep the complete universe so a later calculation can independently select ST stocks.
     metadata = config.data_dir / "stocks.parquet"
     temporary = metadata.with_suffix(".parquet.tmp")
@@ -65,7 +66,10 @@ def update_data(config: UpdateConfig, provider: MarketDataProvider | None = None
         if daily.is_empty():
             raise ValueError("no daily bars available")
         if refresh:
-            state.mark_checked(symbol, end, now)
+            latest_available = daily.get_column("date").max()
+            state.mark_checked(symbol, end, now, available_end=latest_available)
+            if latest_available < end:
+                LOG.info("symbol=%s cached through %s; requested=%s; recheck after 15 minutes", symbol, latest_available, end)
 
     executor = ThreadPoolExecutor(max_workers=config.workers)
     futures = {}

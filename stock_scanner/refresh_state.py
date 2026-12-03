@@ -15,6 +15,7 @@ REFRESH_SCHEMA = {
     "symbol": pl.String,
     "checked_end": pl.Date,
     "checked_at": pl.String,
+    "available_end": pl.Date,
     "next_refresh_at": pl.String,
 }
 
@@ -47,18 +48,25 @@ class RefreshState:
         if row is None:
             return True
         checked_end = row["checked_end"]
-        if end < now.astimezone(SHANGHAI).date() and checked_end < end:
+        if checked_end < end:
             return True
         return now >= datetime.fromisoformat(str(row["next_refresh_at"]))
 
-    def mark_checked(self, symbol: str, end: date, now: datetime) -> None:
+    def mark_checked(self, symbol: str, end: date, now: datetime, *, available_end: date | None = None) -> None:
         checked_at = now.astimezone(SHANGHAI)
+        next_check = next_refresh_time(checked_at)
+        if available_end is not None:
+            # This is a conservative local recheck policy, not a provider publication SLA.
+            provisional = end >= checked_at.date() and checked_at.time() < time(18, 0)
+            if available_end < end or provisional:
+                next_check = checked_at + timedelta(minutes=15)
         with self._lock:
             self._rows[symbol] = {
                 "symbol": symbol,
                 "checked_end": end,
                 "checked_at": checked_at.isoformat(),
-                "next_refresh_at": next_refresh_time(checked_at).isoformat(),
+                "available_end": available_end,
+                "next_refresh_at": next_check.isoformat(),
             }
 
     def write(self) -> None:
