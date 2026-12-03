@@ -53,7 +53,8 @@ class AkShareProvider:
         return self._daily_bars(symbol, start, end, adjust="")
 
     def qfq_bars(self, symbol: str, raw: pl.DataFrame, start: date, end: date) -> pl.DataFrame:
-        return self._daily_bars(symbol, start, end, adjust="qfq")
+        from ..adjustment import align_qfq_cutoff
+        return align_qfq_cutoff(self._daily_bars(symbol, start, end, adjust="qfq"), raw, end)
 
     def _daily_bars(self, symbol: str, start: date, end: date, *, adjust: str) -> pl.DataFrame:
         def fetch() -> Any:

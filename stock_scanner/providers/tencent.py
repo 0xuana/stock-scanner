@@ -108,7 +108,8 @@ class TencentProvider:
         return pl.DataFrame(rows).select(pl.col("symbol").cast(pl.String), pl.col("date").str.to_date(), *(pl.col(column).cast(pl.Float64, strict=False) for column in DAILY_SCHEMA if column not in ("symbol", "date"))).unique(["symbol", "date"], keep="last").sort("date")
 
     def qfq_bars(self, symbol: str, raw: pl.DataFrame, start: date, end: date) -> pl.DataFrame:
-        return self._tencent_daily_bars(symbol, start, end, adjust="qfq")
+        from ..adjustment import align_qfq_cutoff
+        return align_qfq_cutoff(self._tencent_daily_bars(symbol, start, end, adjust="qfq"), raw, end)
 
     def supports(self, symbol: str) -> bool:
         return self._market_prefix(symbol) != "bj"
