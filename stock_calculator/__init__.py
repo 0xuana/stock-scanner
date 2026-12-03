@@ -14,6 +14,7 @@ from stock_scanner.cross_conditions import CycleCondition, evaluate_cycle, valid
 from stock_scanner.indicators import macd
 from stock_scanner.timeframe import to_monthly, to_weekly
 from .reports import export_reports
+from .price_context import PRICE_SCHEMA, price_context
 
 LOG = logging.getLogger(__name__)
 
@@ -46,7 +47,7 @@ def calculate(config: CalculationConfig) -> tuple[pl.DataFrame, pl.DataFrame]:
         stocks = stocks.head(config.limit)
     if config.exclude_symbols:
         stocks = stocks.filter(~pl.col("symbol").is_in(config.exclude_symbols))
-    schema = {"symbol": pl.String, "name": pl.String}
+    schema = {"symbol": pl.String, "name": pl.String, **PRICE_SCHEMA}
     for condition in config.conditions:
         schema.update({f"{condition.cycle}_golden_cross_date": pl.String,
                        f"{condition.cycle}_golden_cross_bars_ago": pl.Int64,
@@ -61,7 +62,7 @@ def calculate(config: CalculationConfig) -> tuple[pl.DataFrame, pl.DataFrame]:
             daily = daily.filter(pl.col("date") <= end)
             if daily.is_empty():
                 raise ValueError("no cached daily bars in requested interval; run update first")
-            row = {"symbol": symbol, "name": str(stock["name"])}
+            row = {"symbol": symbol, "name": str(stock["name"]), **price_context(daily)}
             matches = []
             for condition in config.conditions:
                 bars = {"daily": lambda x: x, "weekly": to_weekly, "monthly": to_monthly}[condition.cycle](daily)
