@@ -86,7 +86,7 @@ def test_update_then_calculate_offline_and_combine_cycles(tmp_path, monkeypatch)
     assert matched.height == 1
     assert "monthly_golden_cross_date" in matched.columns
     assert not any("weekly" in column for column in matched.columns)
-    reports = list(results.glob("*_D_0_99-M.html"))
+    reports = list((results / "html").glob("*_D_0_99-M.html"))
     assert len(reports) == 1
     assert "月线上次金叉时间" in reports[0].read_text()
     # A failing weekly condition rejects the stock even though its daily condition matches.

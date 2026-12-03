@@ -82,7 +82,7 @@
 
 ## 输出
 
-默认输出到 `results/`，文件名统一为“上海时间戳_周期条件”。例如：
+HTML 默认输出到 `results/html/`，CSV 和 Parquet 继续输出到 `results/`。指定 `--results-dir` 时 HTML 使用该目录下的 `html/` 子目录。文件名统一为“上海时间戳_周期条件”。例如：
 
 ```text
 20261203-123000_D-W_0_4-M_0_4_t.html

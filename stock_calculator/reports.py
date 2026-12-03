@@ -32,6 +32,8 @@ def export_reports(all_results: pl.DataFrame, matched: pl.DataFrame, failures: p
                    directory: Path, description: str,
                    conditions: tuple[CycleCondition, ...], *, data_end: date | None = None) -> Path:
     directory.mkdir(parents=True, exist_ok=True)
+    html_directory = directory / "html"
+    html_directory.mkdir(parents=True, exist_ok=True)
     generated = datetime.now(SHANGHAI)
     sort_columns = [column for column in ("three_month_low_distance_pct", "weekly_golden_cross_bars_ago", "symbol") if column in matched.columns]
     if sort_columns:
@@ -40,7 +42,9 @@ def export_reports(all_results: pl.DataFrame, matched: pl.DataFrame, failures: p
     archive = directory / stem
     sequence = 2
     # Reserve a stem for the complete report set, even if a previous run was interrupted.
-    while any(directory.glob(archive.name + ".*")) or any(directory.glob(archive.name + "_*")):
+    while (any(directory.glob(archive.name + ".*"))
+           or any(directory.glob(archive.name + "_*"))
+           or (html_directory / f"{archive.name}.html").exists()):
         archive = directory / f"{stem}-{sequence:02d}"
         sequence += 1
     for suffix, frame in (("", matched), ("_all", all_results), ("_failures", failures)):
@@ -127,5 +131,6 @@ rows.forEach(row=>table.tBodies[0].appendChild(row));
 }}));
 </script>
 </body></html>'''
-    archive.with_suffix('.html').write_text(document, encoding='utf-8')
-    return archive.with_suffix(".html")
+    html_path = html_directory / f"{archive.name}.html"
+    html_path.write_text(document, encoding="utf-8")
+    return html_path
