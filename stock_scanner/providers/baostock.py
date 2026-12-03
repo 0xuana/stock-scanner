@@ -61,6 +61,37 @@ class BaoStockProvider:
             pl.col("amount").cast(pl.Float64, strict=False),
         ).drop_nulls(["date", "close"]).sort("date")
 
+    def qfq_bars(self, symbol: str, raw: pl.DataFrame, start: date, end: date) -> pl.DataFrame:
+        from ..adjustment import apply_qfq
+        if not self.supports(symbol):
+            raise ValueError("BaoStock does not support Beijing stocks")
+        with self._lock:
+            if not self._connected:
+                result = self.bs.login()
+                if result.error_code != "0":
+                    raise RuntimeError(f"BaoStock login: {result.error_code} {result.error_msg}")
+                import baostock.common.context as context
+                context.default_socket.settimeout(self.timeout)
+                self._connected = True
+            self._rate.wait()
+            code = ("sh." if symbol.startswith("6") else "sz.") + symbol
+            result = self.bs.query_adjust_factor(code, start_date="1990-01-01", end_date=end.isoformat())
+            rows = []
+            while result.error_code == "0" and result.next():
+                rows.append(result.get_row_data())
+            if result.error_code != "0":
+                raise RuntimeError(f"BaoStock adjustment: {result.error_code} {result.error_msg}")
+            fields = result.fields
+        # Cumulative backward factors start at one before the first corporate action.
+        factors = pl.DataFrame({"date": [date(1900, 1, 1)], "factor": [1.0]})
+        if rows:
+            events = pl.DataFrame(rows, schema=fields, orient="row").select(
+                pl.col("dividOperateDate").str.to_date().alias("date"),
+                pl.col("backAdjustFactor").cast(pl.Float64).alias("factor"),
+            )
+            factors = pl.concat([factors, events]).unique("date", keep="last").sort("date")
+        return apply_qfq(raw, factors, end).filter(pl.col("date") >= start)
+
     def supports(self, symbol: str) -> bool:
         return not symbol.startswith(("4", "8", "92"))
 

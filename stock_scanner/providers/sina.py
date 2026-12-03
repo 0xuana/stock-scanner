@@ -40,3 +40,28 @@ class SinaProvider:
             pl.col("amount").cast(pl.Float64),
         ).filter(pl.col("date").is_between(start, end)).sort("date")
 
+    def qfq_bars(self, symbol: str, raw: pl.DataFrame, start: date, end: date) -> pl.DataFrame:
+        import json
+        from akshare.stock.stock_zh_a_sina import zh_sina_a_stock_qfq_url
+        from ..adjustment import apply_qfq
+        self._rate.wait()
+        session = getattr(self._local, "session", None)
+        if session is None:
+            session = requests.Session()
+            session.trust_env = False
+            self._local.session = session
+        prefix = "bj" if symbol.startswith(("4", "8", "92")) else "sh" if symbol.startswith("6") else "sz"
+        response = session.get(zh_sina_a_stock_qfq_url.format(prefix + symbol), timeout=self.timeout)
+        response.raise_for_status()
+        payload = json.loads(response.text.split("=", 1)[1].strip().rstrip(";"))
+        rows = payload.get("data")
+        if not isinstance(rows, list):
+            raise ValueError("Sina adjustment factor list is missing")
+        if rows:
+            factors = pl.DataFrame(rows).select(
+                pl.col("d").str.to_date().alias("date"),
+                (1 / pl.col("f").cast(pl.Float64)).alias("factor"),
+            ).unique("date", keep="last")
+        else:
+            factors = pl.DataFrame({"date": [date(1900, 1, 1)], "factor": [1.0]})
+        return apply_qfq(raw, factors, end).filter(pl.col("date") >= start)
